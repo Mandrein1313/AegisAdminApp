@@ -286,83 +286,20 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical" />
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:layout_marginBottom="10dp"
-                    android:text="ทางลัด"
-                    android:textColor="#E2E8F0"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btnActionTopups"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:padding="14dp"
-                    android:text="คำขอเติมเงินทั้งหมด →"
-                    android:textColor="#F8FAFC"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btnActionChat"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:padding="14dp"
-                    android:text="แชตลูกค้า (Live Support) →"
-                    android:textColor="#F8FAFC"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btnActionUsers"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:padding="14dp"
-                    android:text="จัดการสมาชิก &amp; เติมเครดิต →"
-                    android:textColor="#F8FAFC"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btnActionPromo"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:padding="14dp"
-                    android:text="สร้างโค้ดเครดิต / โปรโมชั่น →"
-                    android:textColor="#F8FAFC"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btnActionLogs"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:padding="14dp"
-                    android:text="Connection Logs →"
-                    android:textColor="#F8FAFC"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                
             </LinearLayout>
         </ScrollView>
 
-        <!-- Bottom navigation -->
+        <!-- Bottom navigation (Admin only — แถบเดียว) -->
         <LinearLayout
             android:id="@+id/bottomNav"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="#0B1220"
-            android:elevation="8dp"
-            android:gravity="center"
+            android:elevation="10dp"
             android:orientation="horizontal"
-            android:paddingTop="6dp"
-            android:paddingBottom="10dp">
+            android:paddingTop="8dp"
+            android:paddingBottom="12dp">
 
             <LinearLayout
                 android:id="@+id/navHome"
@@ -370,25 +307,9 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="center"
-                android:orientation="vertical"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/navHomeIcon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="⌂"
-                    android:textColor="#38BDF8"
-                    android:textSize="18sp" />
-
-                <TextView
-                    android:id="@+id/navHomeLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="หน้าแรก"
-                    android:textColor="#38BDF8"
-                    android:textSize="10sp" />
+                android:orientation="vertical">
+                <TextView android:id="@+id/navHomeIcon" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="⌂" android:textColor="#38BDF8" android:textSize="18sp" />
+                <TextView android:id="@+id/navHomeLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="หน้าแรก" android:textColor="#38BDF8" android:textSize="11sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -397,26 +318,9 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="center"
-                android:orientation="vertical"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/navTopupsIcon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="▦"
-                    android:textColor="#64748B"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/navTopupsLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="แดชบอร์ด"
-                    android:textColor="#64748B"
-                    android:textSize="10sp" />
+                android:orientation="vertical">
+                <TextView android:id="@+id/navTopupsIcon" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="฿" android:textColor="#64748B" android:textSize="18sp" />
+                <TextView android:id="@+id/navTopupsLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="เติมเงิน" android:textColor="#64748B" android:textSize="11sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -425,25 +329,9 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="center"
-                android:orientation="vertical"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/navChatIcon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="⊡"
-                    android:textColor="#64748B"
-                    android:textSize="16sp" />
-
-                <TextView
-                    android:id="@+id/navChatLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="แพ็กเกจ"
-                    android:textColor="#64748B"
-                    android:textSize="10sp" />
+                android:orientation="vertical">
+                <TextView android:id="@+id/navChatIcon" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="💬" android:textColor="#64748B" android:textSize="16sp" />
+                <TextView android:id="@+id/navChatLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="แชต" android:textColor="#64748B" android:textSize="11sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -452,25 +340,9 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="center"
-                android:orientation="vertical"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/navUsersIcon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="+"
-                    android:textColor="#64748B"
-                    android:textSize="16sp" />
-
-                <TextView
-                    android:id="@+id/navUsersLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="เติมเงิน"
-                    android:textColor="#64748B"
-                    android:textSize="10sp" />
+                android:orientation="vertical">
+                <TextView android:id="@+id/navUsersIcon" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="👤" android:textColor="#64748B" android:textSize="16sp" />
+                <TextView android:id="@+id/navUsersLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="สมาชิก" android:textColor="#64748B" android:textSize="11sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -479,172 +351,9 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="center"
-                android:orientation="vertical"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/navMoreIcon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="👤"
-                    android:textColor="#64748B"
-                    android:textSize="16sp" />
-
-                <TextView
-                    android:id="@+id/navMoreLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="บัญชี"
-                    android:textColor="#64748B"
-                    android:textSize="10sp" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Bottom navigation -->
-        <LinearLayout
-            android:id="@+id/bottomNav"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="#0B1220"
-            android:elevation="8dp"
-            android:orientation="horizontal"
-            android:paddingTop="6dp"
-            android:paddingBottom="10dp">
-
-            <LinearLayout
-                android:id="@+id/navHome"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/navHomeIcon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="⌂"
-                    android:textColor="#38BDF8"
-                    android:textSize="18sp" />
-
-                <TextView
-                    android:id="@+id/navHomeLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="หน้าแรก"
-                    android:textColor="#38BDF8"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/navTopups"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/navTopupsIcon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="฿"
-                    android:textColor="#64748B"
-                    android:textSize="18sp" />
-
-                <TextView
-                    android:id="@+id/navTopupsLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="แดชบอร์ด"
-                    android:textColor="#64748B"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/navChat"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/navChatIcon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="💬"
-                    android:textColor="#64748B"
-                    android:textSize="16sp" />
-
-                <TextView
-                    android:id="@+id/navChatLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="แชต"
-                    android:textColor="#64748B"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/navUsers"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/navUsersIcon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="👤"
-                    android:textColor="#64748B"
-                    android:textSize="16sp" />
-
-                <TextView
-                    android:id="@+id/navUsersLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="สมาชิก"
-                    android:textColor="#64748B"
-                    android:textSize="11sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/navMore"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp">
-
-                <TextView
-                    android:id="@+id/navMoreIcon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="☰"
-                    android:textColor="#64748B"
-                    android:textSize="16sp" />
-
-                <TextView
-                    android:id="@+id/navMoreLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="เพิ่มเติม"
-                    android:textColor="#64748B"
-                    android:textSize="11sp" />
+                android:orientation="vertical">
+                <TextView android:id="@+id/navMoreIcon" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="☰" android:textColor="#64748B" android:textSize="16sp" />
+                <TextView android:id="@+id/navMoreLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="เพิ่มเติม" android:textColor="#64748B" android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>
 

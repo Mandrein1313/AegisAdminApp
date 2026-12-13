@@ -165,32 +165,28 @@ public class MainActivity extends AppCompatActivity {
 
 
     private void setupBottomNav() {
-        // ชื่อปุ่มตรงเว็บลูกค้า: หน้าแรก · แดชบอร์ด · แพ็กเกจ · เติมเงิน · บัญชี
+        // Admin shortcuts on bottom bar only
         setClick(R.id.navHome, () -> {
             closeAllFullScreenPanels();
             highlightBottomNav(0);
             refreshHomeStats();
         });
-        // แดชบอร์ด
         setClick(R.id.navTopups, () -> {
-            closeAllFullScreenPanels();
             highlightBottomNav(1);
-            refreshHomeStats();
-        });
-        // แพ็กเกจ -> โค้ดโปรโมชั่น
-        setClick(R.id.navChat, () -> {
-            highlightBottomNav(2);
-            openPromo();
-        });
-        // เติมเงิน
-        setClick(R.id.navUsers, () -> {
-            highlightBottomNav(3);
             openTopups();
         });
-        // บัญชี -> สมาชิก
+        setClick(R.id.navChat, () -> {
+            highlightBottomNav(2);
+            openChat();
+        });
+        setClick(R.id.navUsers, () -> {
+            highlightBottomNav(3);
+            openUsers();
+        });
         setClick(R.id.navMore, () -> {
             highlightBottomNav(4);
-            openUsers();
+            // เพิ่มเติม: เปิดเมนูด้านข้าง (โปรโม / Logs / รหัสผ่าน)
+            if (drawerLayout != null) drawerLayout.openDrawer(GravityCompat.START);
         });
         highlightBottomNav(0);
     }
@@ -236,11 +232,6 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
-        setClick(R.id.btnActionTopups, this::openTopups);
-        setClick(R.id.btnActionChat, this::openChat);
-        setClick(R.id.btnActionUsers, this::openUsers);
-        setClick(R.id.btnActionPromo, this::openPromo);
-        setClick(R.id.btnActionLogs, this::openLogs);
         setClick(R.id.cardPendingTopups, this::openTopups);
         setClick(R.id.cardUnreadChat, this::openChat);
         setClick(R.id.cardMembers, this::openUsers);
@@ -253,9 +244,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void applyRoundedStyles() {
         int[] cards = {
-                R.id.cardMembers, R.id.cardOrders, R.id.cardPendingTopups, R.id.cardUnreadChat,
-                R.id.btnActionTopups, R.id.btnActionChat, R.id.btnActionUsers,
-                R.id.btnActionPromo, R.id.btnActionLogs
+                R.id.cardMembers, R.id.cardOrders, R.id.cardPendingTopups, R.id.cardUnreadChat
         };
         for (int id : cards) {
             View v = findViewById(id);
