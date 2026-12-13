@@ -275,7 +275,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="22dp"
                     android:layout_marginBottom="10dp"
-                    android:text="รอตรวจสอบ (0)"
+                    android:text="คำขอเติมเงินล่าสุด"
                     android:textColor="#E2E8F0"
                     android:textSize="14sp"
                     android:textStyle="bold" />

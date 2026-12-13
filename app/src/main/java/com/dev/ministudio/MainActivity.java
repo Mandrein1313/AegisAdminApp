@@ -284,14 +284,21 @@ public class MainActivity extends AppCompatActivity {
             if (tvStatChat != null) tvStatChat.setText(n >= 0 ? String.valueOf(n) : "—");
         });
 
-        // pending topups + list on home
+        // จำนวนรอตรวจ
+        getCount("/rest/v1/topup_requests?status=eq.pending&select=id&limit=100", n -> {
+            if (tvStatPending != null) tvStatPending.setText(n >= 0 ? String.valueOf(n) : "—");
+        });
+
+        // รายการคำขอเติมเงินล่าสุด (ทุกสถานะ) บนหน้าแรก
         SupabaseAdminClient.requestAsync(webView,
-                SupabaseAdminClient.SUPABASE_URL + "/rest/v1/topup_requests?status=eq.pending&select=*&order=created_at.desc&limit=20",
+                SupabaseAdminClient.SUPABASE_URL
+                        + "/rest/v1/topup_requests?select=*&order=created_at.desc&limit=15",
                 "GET", null, null,
                 (status, resp, err) -> runOnUiThread(() -> {
                     if (err != null || status < 200 || status >= 300 || resp == null) {
-                        if (tvStatPending != null) tvStatPending.setText("—");
-                        if (tvPendingSectionTitle != null) tvPendingSectionTitle.setText("รอตรวจสอบ (—)");
+                        if (tvPendingSectionTitle != null) {
+                            tvPendingSectionTitle.setText("คำขอเติมเงินล่าสุด");
+                        }
                         if (homePendingList != null) {
                             homePendingList.removeAllViews();
                             addMuted(homePendingList, "โหลดรายการไม่สำเร็จ");
@@ -301,13 +308,24 @@ public class MainActivity extends AppCompatActivity {
                     }
                     try {
                         JSONArray arr = new JSONArray(resp);
-                        if (tvStatPending != null) tvStatPending.setText(String.valueOf(arr.length()));
+                        int pendingCount = 0;
+                        for (int i = 0; i < arr.length(); i++) {
+                            if ("pending".equalsIgnoreCase(arr.getJSONObject(i).optString("status", ""))) {
+                                pendingCount++;
+                            }
+                        }
                         if (tvPendingSectionTitle != null) {
-                            tvPendingSectionTitle.setText("รอตรวจสอบ (" + arr.length() + ")");
+                            tvPendingSectionTitle.setText(
+                                    "คำขอเติมเงินล่าสุด (" + arr.length() + ")"
+                                            + (pendingCount > 0 ? " · รอตรวจ " + pendingCount : "")
+                            );
                         }
                         loadEmailsThenRenderPending(arr);
                     } catch (Exception e) {
-                        if (tvStatPending != null) tvStatPending.setText("—");
+                        if (homePendingList != null) {
+                            homePendingList.removeAllViews();
+                            addMuted(homePendingList, "อ่านรายการไม่สำเร็จ");
+                        }
                     }
                     if (tvHomeStatus != null) tvHomeStatus.setText("อัปเดตล่าสุดเมื่อสักครู่");
                 }));
@@ -339,7 +357,7 @@ public class MainActivity extends AppCompatActivity {
         if (homePendingList == null) return;
         homePendingList.removeAllViews();
         if (pending == null || pending.length() == 0) {
-            addMuted(homePendingList, "ไม่มีรายการรอตรวจสอบ");
+            addMuted(homePendingList, "ยังไม่มีคำขอเติมเงิน");
             return;
         }
         try {
@@ -349,16 +367,17 @@ public class MainActivity extends AppCompatActivity {
                 String userId = row.optString("user_id", "");
                 String email = emails.getOrDefault(userId, userId);
                 double amount = row.optDouble("amount", 0);
-                String method = row.optString("method", "promptpay");
-                String ref = row.optString("reference", row.optString("ref_code", ""));
+                String method = firstOf(row, "method", "payment_method", "promptpay");
+                String ref = firstOf(row, "reference", "ref_code", "payment_ref", "");
                 String created = row.optString("created_at", "");
-                int displayNo = pending.length() - i;
+                String st = row.optString("status", "pending");
+                boolean isPending = "pending".equalsIgnoreCase(st);
 
                 LinearLayout card = new LinearLayout(this);
                 card.setOrientation(LinearLayout.VERTICAL);
-                int p = dp(12);
-                card.setPadding(p, p, p, p);
-                card.setBackground(cardBg("#0F172A", "#1E3A5F", 12f));
+                int pad = dp(12);
+                card.setPadding(pad, pad, pad, pad);
+                card.setBackground(cardBg("#0F172A", isPending ? "#1E3A5F" : "#1E293B", 12f));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 lp.bottomMargin = dp(10);
@@ -369,7 +388,7 @@ public class MainActivity extends AppCompatActivity {
                 top.setGravity(Gravity.CENTER_VERTICAL);
 
                 TextView tvMain = new TextView(this);
-                tvMain.setText("#" + displayNo + " · ฿" + String.format(Locale.US, "%.2f", amount) + " · " + method);
+                tvMain.setText("#" + id + " · ฿" + String.format(Locale.US, "%.2f", amount) + " · " + method);
                 tvMain.setTextColor(Color.WHITE);
                 tvMain.setTextSize(14f);
                 tvMain.setTypeface(Typeface.DEFAULT_BOLD);
@@ -378,8 +397,19 @@ public class MainActivity extends AppCompatActivity {
                 top.addView(tvMain);
 
                 TextView badge = new TextView(this);
-                badge.setText("รอตรวจสอบ");
-                badge.setTextColor(Color.parseColor("#FBBF24"));
+                if (isPending) {
+                    badge.setText("รอตรวจสอบ");
+                    badge.setTextColor(Color.parseColor("#FBBF24"));
+                } else if ("approved".equalsIgnoreCase(st) || "completed".equalsIgnoreCase(st)) {
+                    badge.setText("อนุมัติแล้ว");
+                    badge.setTextColor(Color.parseColor("#34D399"));
+                } else if ("rejected".equalsIgnoreCase(st) || "denied".equalsIgnoreCase(st)) {
+                    badge.setText("ปฏิเสธแล้ว");
+                    badge.setTextColor(Color.parseColor("#F87171"));
+                } else {
+                    badge.setText(st);
+                    badge.setTextColor(Color.parseColor("#94A3B8"));
+                }
                 badge.setTextSize(11f);
                 badge.setTypeface(Typeface.DEFAULT_BOLD);
                 top.addView(badge);
@@ -415,7 +445,7 @@ public class MainActivity extends AppCompatActivity {
                 btnRow.setLayoutParams(lpRow);
 
                 Button btnCopy = smallBtn("คัดลอกเลขอ้างอิง", "#1E293B", "#CBD5E1");
-                String copyVal = !ref.isEmpty() ? ref : id;
+                final String copyVal = !ref.isEmpty() ? ref : id;
                 btnCopy.setOnClickListener(v -> {
                     ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
                     if (cm != null) {
@@ -425,34 +455,36 @@ public class MainActivity extends AppCompatActivity {
                 });
                 btnRow.addView(btnCopy);
 
-                Button btnOk = smallBtn("อนุมัติ", "#065F46", "#A7F3D0");
-                LinearLayout.LayoutParams lpOk = (LinearLayout.LayoutParams) btnOk.getLayoutParams();
-                lpOk.leftMargin = dp(8);
-                final String topupId = id;
-                btnOk.setOnClickListener(v -> reviewTopupFromHome(topupId, true, null));
-                btnRow.addView(btnOk);
+                if (isPending) {
+                    final String topupId = id;
+                    Button btnOk = smallBtn("อนุมัติ", "#065F46", "#A7F3D0");
+                    LinearLayout.LayoutParams lpOk = (LinearLayout.LayoutParams) btnOk.getLayoutParams();
+                    lpOk.leftMargin = dp(8);
+                    btnOk.setOnClickListener(v -> reviewTopupFromHome(topupId, true, null));
+                    btnRow.addView(btnOk);
 
-                Button btnNo = smallBtn("ปฏิเสธ", "#7F1D1D", "#FECACA");
-                LinearLayout.LayoutParams lpNo = (LinearLayout.LayoutParams) btnNo.getLayoutParams();
-                lpNo.leftMargin = dp(8);
-                btnNo.setOnClickListener(v -> {
-                    android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
-                    final android.widget.EditText input = new android.widget.EditText(this);
-                    input.setHint("เหตุผลที่ปฏิเสธ");
-                    b.setTitle("ปฏิเสธคำขอ");
-                    b.setView(input);
-                    b.setPositiveButton("ยืนยัน", (d, w) -> {
-                        String reason = input.getText() != null ? input.getText().toString().trim() : "";
-                        if (reason.isEmpty()) {
-                            Toast.makeText(this, "ต้องระบุเหตุผล", Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        reviewTopupFromHome(topupId, false, reason);
+                    Button btnNo = smallBtn("ปฏิเสธ", "#7F1D1D", "#FECACA");
+                    LinearLayout.LayoutParams lpNo = (LinearLayout.LayoutParams) btnNo.getLayoutParams();
+                    lpNo.leftMargin = dp(8);
+                    btnNo.setOnClickListener(v -> {
+                        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
+                        final android.widget.EditText input = new android.widget.EditText(this);
+                        input.setHint("เหตุผลที่ปฏิเสธ");
+                        b.setTitle("ปฏิเสธคำขอ");
+                        b.setView(input);
+                        b.setPositiveButton("ยืนยัน", (d, w) -> {
+                            String reason = input.getText() != null ? input.getText().toString().trim() : "";
+                            if (reason.isEmpty()) {
+                                Toast.makeText(this, "ต้องระบุเหตุผล", Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+                            reviewTopupFromHome(topupId, false, reason);
+                        });
+                        b.setNegativeButton("ยกเลิก", null);
+                        b.show();
                     });
-                    b.setNegativeButton("ยกเลิก", null);
-                    b.show();
-                });
-                btnRow.addView(btnNo);
+                    btnRow.addView(btnNo);
+                }
 
                 card.addView(btnRow);
                 homePendingList.addView(card);
@@ -460,6 +492,24 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception e) {
             addMuted(homePendingList, "แสดงรายการไม่สำเร็จ");
         }
+    }
+
+    private String firstOf(JSONObject row, String... keys) {
+        if (row == null || keys == null) return "";
+        for (String k : keys) {
+            if (k == null) continue;
+            // last arg may be default literal if no column matched — handled below
+            if (row.has(k) && !row.isNull(k)) {
+                String v = row.optString(k, "").trim();
+                if (!v.isEmpty() && !"null".equalsIgnoreCase(v)) return v;
+            }
+        }
+        // if last key looks like a default fallback value (no column with that name)
+        if (keys.length > 0) {
+            String last = keys[keys.length - 1];
+            if (!row.has(last)) return last == null ? "" : last;
+        }
+        return "";
     }
 
     private Button smallBtn(String text, String bg, String fg) {
