@@ -19,6 +19,10 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Connection logs panel — reads public.connection_logs
+ * columns: user_email, status, protocol, client_ip_port, server_ip_port, start_time, end_time, traffic_summary
+ */
 public class ConnectionLogsManager {
 
     private final Activity activity;
@@ -68,8 +72,13 @@ public class ConnectionLogsManager {
         container.removeAllViews();
         addText(container, "กำลังโหลด Connection Logs...", "#94A3B8", 13f);
 
+        // Order newest first; select known schema columns
         String endpoint = SupabaseAdminClient.SUPABASE_URL
-                + "/rest/v1/connection_logs?select=*&limit=50";
+                + "/rest/v1/connection_logs"
+                + "?select=id,session_id,user_id,user_email,auth_method,start_time,end_time,"
+                + "client_ip_port,server_ip_port,protocol,traffic_summary,status"
+                + "&order=start_time.desc"
+                + "&limit=50";
 
         SupabaseAdminClient.requestAsync(webView, endpoint, "GET", null, null, (status, resp, err) ->
                 activity.runOnUiThread(() -> {
@@ -79,7 +88,15 @@ public class ConnectionLogsManager {
                         return;
                     }
                     if (status < 200 || status >= 300) {
-                        addText(container, "โหลด Connection Logs ไม่สำเร็จ (HTTP " + status + "): " + SupabaseAdminClient.shortError(resp), "#FCA5A5", 13f);
+                        addText(container,
+                                "โหลด Connection Logs ไม่สำเร็จ (HTTP " + status + "): "
+                                        + SupabaseAdminClient.shortError(resp),
+                                "#FCA5A5", 13f);
+                        if (status == 401 || status == 403) {
+                            addText(container,
+                                    "\nต้องล็อกอินด้วยบัญชี admin และมี policy ให้ admin อ่าน connection_logs",
+                                    "#FCA5A5", 12f);
+                        }
                         return;
                     }
 
@@ -92,6 +109,9 @@ public class ConnectionLogsManager {
 
                         if (logs.isEmpty()) {
                             addText(container, "ยังไม่มีบันทึกการเชื่อมต่อ", "#94A3B8", 13f);
+                            addText(container,
+                                    "\nตาราง connection_logs ว่าง — บันทึกจะขึ้นเมื่อลูกค้าเชื่อมต่อ VPN และ client เขียน log เข้า Supabase",
+                                    "#64748B", 12f);
                             return;
                         }
 
@@ -99,18 +119,23 @@ public class ConnectionLogsManager {
 
                         for (JSONObject row : logs) {
                             String user = firstNonEmpty(row, "user_email", "email", "user_id", "-");
-                            String eventType = firstNonEmpty(row, "event_type", "action", "event", "status", "connection");
-                            String serverInfo = firstNonEmpty(row, "server_name", "server", "node", "region", "ip_address", "");
-                            String timeVal = firstNonEmpty(row, "created_at", "timestamp", "logged_at", "time", "");
+                            String eventStatus = firstNonEmpty(row, "status", "CONNECTED");
+                            String protocol = firstNonEmpty(row, "protocol", "");
+                            String client = firstNonEmpty(row, "client_ip_port", "");
+                            String server = firstNonEmpty(row, "server_ip_port", "");
+                            String start = firstNonEmpty(row, "start_time", "created_at", "");
+                            String end = firstNonEmpty(row, "end_time", "");
+                            String traffic = firstNonEmpty(row, "traffic_summary", "");
+                            String authMethod = firstNonEmpty(row, "auth_method", "");
 
-                            boolean isError = eventType.toLowerCase().contains("fail")
-                                    || eventType.toLowerCase().contains("error")
-                                    || eventType.toLowerCase().contains("disconnect");
+                            boolean isError = eventStatus.toLowerCase().contains("fail")
+                                    || eventStatus.toLowerCase().contains("error")
+                                    || eventStatus.toLowerCase().contains("disconnect");
 
                             LinearLayout card = new LinearLayout(activity);
                             card.setOrientation(LinearLayout.VERTICAL);
-                            int p = dp(12);
-                            card.setPadding(p, p, p, p);
+                            int pad = dp(12);
+                            card.setPadding(pad, pad, pad, pad);
                             card.setBackground(createCardBg("#0F172A", isError ? "#7F1D1D" : "#1E293B", 10f));
                             LinearLayout.LayoutParams lpCard = new LinearLayout.LayoutParams(
                                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -120,96 +145,82 @@ public class ConnectionLogsManager {
                             LinearLayout topRow = new LinearLayout(activity);
                             topRow.setOrientation(LinearLayout.HORIZONTAL);
                             topRow.setGravity(Gravity.CENTER_VERTICAL);
-                            topRow.setLayoutParams(new LinearLayout.LayoutParams(
-                                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-                            TextView tvTitle = new TextView(activity);
-                            tvTitle.setText(user);
-                            tvTitle.setTextSize(14f);
-                            tvTitle.setTypeface(tvTitle.getTypeface(), Typeface.BOLD);
-                            tvTitle.setTextColor(Color.WHITE);
-                            LinearLayout.LayoutParams lpTitle = new LinearLayout.LayoutParams(
+                            TextView tvUser = new TextView(activity);
+                            tvUser.setText(user);
+                            tvUser.setTextSize(13f);
+                            tvUser.setTypeface(tvUser.getTypeface(), Typeface.BOLD);
+                            tvUser.setTextColor(Color.WHITE);
+                            LinearLayout.LayoutParams lpUser = new LinearLayout.LayoutParams(
                                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-                            tvTitle.setLayoutParams(lpTitle);
-                            topRow.addView(tvTitle);
+                            tvUser.setLayoutParams(lpUser);
+                            topRow.addView(tvUser);
 
-                            TextView tvBadge = new TextView(activity);
-                            tvBadge.setText(eventType);
-                            tvBadge.setTextSize(11f);
-                            tvBadge.setTypeface(tvBadge.getTypeface(), Typeface.BOLD);
-                            tvBadge.setTextColor(isError ? Color.parseColor("#F87171") : Color.parseColor("#34D399"));
-                            topRow.addView(tvBadge);
+                            TextView tvStatus = new TextView(activity);
+                            tvStatus.setText(eventStatus);
+                            tvStatus.setTextSize(11f);
+                            tvStatus.setTypeface(tvStatus.getTypeface(), Typeface.BOLD);
+                            tvStatus.setTextColor(Color.parseColor(isError ? "#F87171" : "#34D399"));
+                            topRow.addView(tvStatus);
                             card.addView(topRow);
 
-                            if (!serverInfo.isEmpty()) {
-                                TextView tvServer = new TextView(activity);
-                                tvServer.setText("เซิร์ฟเวอร์ / IP: " + serverInfo);
-                                tvServer.setTextSize(12f);
-                                tvServer.setTextColor(Color.parseColor("#CBD5E1"));
-                                LinearLayout.LayoutParams lpSrv = new LinearLayout.LayoutParams(
-                                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                                lpSrv.topMargin = dp(4);
-                                tvServer.setLayoutParams(lpSrv);
-                                card.addView(tvServer);
+                            StringBuilder meta = new StringBuilder();
+                            if (!protocol.isEmpty()) meta.append(protocol);
+                            if (!authMethod.isEmpty()) {
+                                if (meta.length() > 0) meta.append(" • ");
+                                meta.append(authMethod);
+                            }
+                            if (!client.isEmpty()) {
+                                if (meta.length() > 0) meta.append("\n");
+                                meta.append("Client: ").append(client);
+                            }
+                            if (!server.isEmpty()) {
+                                if (meta.length() > 0) meta.append("\n");
+                                meta.append("Server: ").append(server);
+                            }
+                            if (!start.isEmpty()) {
+                                if (meta.length() > 0) meta.append("\n");
+                                meta.append("เริ่ม: ").append(start);
+                            }
+                            if (!end.isEmpty()) {
+                                meta.append("\nจบ: ").append(end);
+                            }
+                            if (!traffic.isEmpty()) {
+                                meta.append("\nทราฟฟิก: ").append(traffic);
                             }
 
-                            if (!timeVal.isEmpty()) {
-                                TextView tvTime = new TextView(activity);
-                                tvTime.setText("เวลา: " + timeVal);
-                                tvTime.setTextSize(11f);
-                                tvTime.setTextColor(Color.parseColor("#64748B"));
-                                LinearLayout.LayoutParams lpTime = new LinearLayout.LayoutParams(
+                            if (meta.length() > 0) {
+                                TextView tvMeta = new TextView(activity);
+                                tvMeta.setText(meta.toString());
+                                tvMeta.setTextSize(11f);
+                                tvMeta.setTextColor(Color.parseColor("#94A3B8"));
+                                LinearLayout.LayoutParams lpMeta = new LinearLayout.LayoutParams(
                                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                                lpTime.topMargin = dp(3);
-                                tvTime.setLayoutParams(lpTime);
-                                card.addView(tvTime);
+                                lpMeta.topMargin = dp(4);
+                                tvMeta.setLayoutParams(lpMeta);
+                                card.addView(tvMeta);
                             }
 
                             container.addView(card);
                         }
                     } catch (Exception e) {
-                        addText(container, "อ่านข้อมูล Logs ไม่สำเร็จ: " + e.getMessage(), "#FCA5A5", 13f);
+                        addText(container, "อ่าน Connection Logs ไม่สำเร็จ: " + e.getMessage(), "#FCA5A5", 13f);
                     }
                 })
         );
     }
 
-    private void addSectionLabel(LinearLayout container, String title) {
+    private void addSectionLabel(LinearLayout container, String text) {
         TextView tv = new TextView(activity);
-        tv.setText(title);
+        tv.setText(text);
         tv.setTextSize(12f);
         tv.setTypeface(tv.getTypeface(), Typeface.BOLD);
-        tv.setTextColor(Color.parseColor("#CBD5E1"));
+        tv.setTextColor(Color.parseColor("#E2E8F0"));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(8);
         tv.setLayoutParams(lp);
         container.addView(tv);
-    }
-
-    private GradientDrawable createCardBg(String fillHex, String strokeHex, float radiusDp) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setColor(Color.parseColor(fillHex));
-        gd.setStroke(dp(1), Color.parseColor(strokeHex));
-        gd.setCornerRadius(dp((int) radiusDp));
-        return gd;
-    }
-
-    private String firstNonEmpty(JSONObject obj, String... keys) {
-        if (obj == null || keys == null) return "";
-        for (int i = 0; i < keys.length; i++) {
-            String k = keys[i];
-            if (i == keys.length - 1 && !obj.has(k)) {
-                return k;
-            }
-            if (obj.has(k) && !obj.isNull(k)) {
-                String val = obj.optString(k, "").trim();
-                if (!val.isEmpty() && !"null".equalsIgnoreCase(val)) {
-                    return val;
-                }
-            }
-        }
-        return "";
     }
 
     private void addText(LinearLayout container, String text, String colorHex, float sizeSp) {
@@ -218,6 +229,28 @@ public class ConnectionLogsManager {
         tv.setTextSize(sizeSp);
         tv.setTextColor(Color.parseColor(colorHex));
         container.addView(tv);
+    }
+
+    private String firstNonEmpty(JSONObject obj, String... keys) {
+        if (obj == null || keys == null) return "";
+        for (String k : keys) {
+            if (obj.has(k) && !obj.isNull(k)) {
+                String val = obj.optString(k, "").trim();
+                if (!val.isEmpty() && !"null".equalsIgnoreCase(val)) {
+                    return val;
+                }
+            }
+        }
+        // last key as literal fallback only if it doesn't look like a column name request
+        return "";
+    }
+
+    private GradientDrawable createCardBg(String fillHex, String strokeHex, float radiusDp) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(Color.parseColor(fillHex));
+        gd.setStroke(dp(1), Color.parseColor(strokeHex));
+        gd.setCornerRadius(dp((int) radiusDp));
+        return gd;
     }
 
     private int dp(int value) {

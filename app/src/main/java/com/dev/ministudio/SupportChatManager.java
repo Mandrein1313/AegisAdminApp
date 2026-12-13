@@ -15,37 +15,34 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.dev.ministudio.auth.AdminSessionManager;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.net.URLEncoder;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Live Support admin UI — uses support_threads + support_messages schema
+ * and send_support_message RPC (see support-chat.sql).
+ */
 public class SupportChatManager {
-
-    private static final List<String> TABLE_CANDIDATES = Arrays.asList(
-            "support_messages",
-            "chat_messages",
-            "support_chats",
-            "chat_rooms",
-            "support_tickets",
-            "tickets"
-    );
 
     private final Activity activity;
     private final WebView webView;
     private View panelView;
 
-    private String resolvedTable = null;
-    private String selectedTicketOrUserId = "";
-    private String selectedSubject = "";
+    private long selectedThreadId = -1;
+    private String selectedLabel = "";
     private LinearLayout activeListContainer = null;
     private EditText activeReplyInput = null;
-    private JSONArray latestRawRows = new JSONArray();
+
+    private final Map<String, String> emailByUserId = new HashMap<>();
+    private JSONArray latestThreads = new JSONArray();
+    private final Map<Long, JSONArray> messagesByThread = new HashMap<>();
 
     public SupportChatManager(Activity activity, WebView webView) {
         this.activity = activity;
@@ -88,10 +85,7 @@ public class SupportChatManager {
 
         if (btnBack != null) btnBack.setOnClickListener(v -> closePanel());
         if (btnRefresh != null) {
-            btnRefresh.setOnClickListener(v -> {
-                resolvedTable = null;
-                loadRooms(listContainer);
-            });
+            btnRefresh.setOnClickListener(v -> loadThreads(listContainer));
         }
         if (btnSendQuick != null) {
             btnSendQuick.setOnClickListener(v -> {
@@ -100,124 +94,141 @@ public class SupportChatManager {
                     Toast.makeText(activity, "กรุณาพิมพ์ข้อความตอบกลับลูกค้า", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                sendReplyToSelected(text, edtQuickReply, listContainer);
+                if (selectedThreadId <= 0) {
+                    Toast.makeText(activity, "เลือกห้องแชตก่อนส่งข้อความ", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                sendReply(selectedThreadId, text, edtQuickReply, listContainer);
             });
         }
 
-        loadRooms(listContainer);
+        loadThreads(listContainer);
     }
 
     public void showManagerDialog() {
         showFullScreenPanel();
     }
 
-    private void loadRooms(LinearLayout container) {
+    private void loadThreads(LinearLayout container) {
         if (container == null) return;
         container.removeAllViews();
-        addInfoText(container, "กำลังโหลดข้อความแชตลูกค้า...", "#94A3B8");
+        addInfoText(container, "กำลังโหลดห้องแชต...", "#94A3B8");
 
-        if (resolvedTable != null) {
-            fetchFromTable(resolvedTable, container);
-            return;
-        }
-        tryTablesSequentially(0, container, null);
-    }
-
-    private void tryTablesSequentially(int index, LinearLayout container, String lastErr) {
-        if (index >= TABLE_CANDIDATES.size()) {
-            activity.runOnUiThread(() -> {
-                container.removeAllViews();
-                String msg = "ไม่พบตารางแชตใน Supabase (ตรวจสอบ support_messages, chat_messages, support_chats, chat_rooms, support_tickets)";
-                if (lastErr != null && !lastErr.isEmpty()) {
-                    msg += "\nรายละเอียด: " + lastErr;
+        // Prefetch profile emails for labels
+        String profilesUrl = SupabaseAdminClient.SUPABASE_URL + "/rest/v1/profiles?select=id,email&limit=200";
+        SupabaseAdminClient.requestAsync(webView, profilesUrl, "GET", null, null, (ps, pr, pe) -> {
+            emailByUserId.clear();
+            if (pe == null && ps >= 200 && ps < 300 && pr != null) {
+                try {
+                    JSONArray arr = new JSONArray(pr);
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject p = arr.getJSONObject(i);
+                        String id = p.optString("id", "");
+                        String email = p.optString("email", "");
+                        if (!id.isEmpty() && !email.isEmpty()) {
+                            emailByUserId.put(id, email);
+                        }
+                    }
+                } catch (Exception ignored) {
                 }
-                addInfoText(container, msg, "#FCA5A5");
-            });
-            return;
-        }
-
-        String candidate = TABLE_CANDIDATES.get(index);
-        String endpoint = SupabaseAdminClient.SUPABASE_URL + "/rest/v1/" + candidate + "?select=*&limit=100";
-
-        SupabaseAdminClient.requestAsync(webView, endpoint, "GET", null, null, (status, resp, err) -> {
-            if (err == null && status >= 200 && status < 300) {
-                resolvedTable = candidate;
-                activity.runOnUiThread(() -> renderRoomsResponse(candidate, resp, container));
-            } else if (status == 404) {
-                tryTablesSequentially(index + 1, container, SupabaseAdminClient.shortError(resp));
-            } else {
-                String detail = err != null ? err.getMessage() : ("HTTP " + status + ": " + SupabaseAdminClient.shortError(resp));
-                tryTablesSequentially(index + 1, container, detail);
             }
+
+            String threadsUrl = SupabaseAdminClient.SUPABASE_URL
+                    + "/rest/v1/support_threads?select=*&order=last_message_at.desc&limit=50";
+            SupabaseAdminClient.requestAsync(webView, threadsUrl, "GET", null, null, (status, resp, err) ->
+                    activity.runOnUiThread(() -> {
+                        container.removeAllViews();
+                        if (err != null) {
+                            addInfoText(container, "เกิดข้อผิดพลาด: " + err.getMessage(), "#FCA5A5");
+                            return;
+                        }
+                        if (status < 200 || status >= 300) {
+                            addInfoText(container,
+                                    "โหลดห้องแชตไม่สำเร็จ (HTTP " + status + "): " + SupabaseAdminClient.shortError(resp),
+                                    "#FCA5A5");
+                            return;
+                        }
+                        try {
+                            latestThreads = new JSONArray(resp);
+                            if (latestThreads.length() == 0) {
+                                addInfoText(container, "ยังไม่มีห้องแชตจากลูกค้า", "#94A3B8");
+                                return;
+                            }
+                            if (selectedThreadId <= 0) {
+                                selectedThreadId = latestThreads.getJSONObject(0).optLong("id", -1);
+                            }
+                            // Load messages for selected thread, then render
+                            loadMessagesThenRender(container);
+                        } catch (Exception e) {
+                            addInfoText(container, "อ่านข้อมูลห้องแชตไม่สำเร็จ: " + e.getMessage(), "#FCA5A5");
+                        }
+                    })
+            );
         });
     }
 
-    private void fetchFromTable(String tableName, LinearLayout container) {
-        String endpoint = SupabaseAdminClient.SUPABASE_URL + "/rest/v1/" + tableName + "?select=*&limit=100";
-        SupabaseAdminClient.requestAsync(webView, endpoint, "GET", null, null, (status, resp, err) ->
+    private void loadMessagesThenRender(LinearLayout container) {
+        if (selectedThreadId <= 0) {
+            renderThreadList(container);
+            return;
+        }
+        String url = SupabaseAdminClient.SUPABASE_URL
+                + "/rest/v1/support_messages?thread_id=eq." + selectedThreadId
+                + "&select=*&order=created_at.asc&limit=100";
+        SupabaseAdminClient.requestAsync(webView, url, "GET", null, null, (status, resp, err) ->
                 activity.runOnUiThread(() -> {
-                    if (err != null) {
-                        container.removeAllViews();
-                        addInfoText(container, "เกิดข้อผิดพลาด: " + err.getMessage(), "#FCA5A5");
-                        return;
+                    if (err == null && status >= 200 && status < 300 && resp != null) {
+                        try {
+                            messagesByThread.put(selectedThreadId, new JSONArray(resp));
+                        } catch (Exception ignored) {
+                            messagesByThread.put(selectedThreadId, new JSONArray());
+                        }
+                    } else {
+                        messagesByThread.put(selectedThreadId, new JSONArray());
                     }
-                    if (status < 200 || status >= 300) {
-                        container.removeAllViews();
-                        addInfoText(container, "โหลดแชตไม่สำเร็จ (HTTP " + status + "): " + SupabaseAdminClient.shortError(resp), "#FCA5A5");
-                        return;
-                    }
-                    renderRoomsResponse(tableName, resp, container);
+                    // mark admin read (best-effort)
+                    markAdminRead(selectedThreadId);
+                    renderThreadList(container);
                 })
         );
     }
 
-    private void renderRoomsResponse(String tableName, String resp, LinearLayout container) {
+    private void markAdminRead(long threadId) {
+        if (threadId <= 0) return;
+        try {
+            JSONObject body = new JSONObject();
+            body.put("p_thread_id", threadId);
+            body.put("p_as_admin", true);
+            SupabaseAdminClient.requestAsync(
+                    webView,
+                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/rpc/mark_support_read",
+                    "POST",
+                    body,
+                    null,
+                    (s, r, e) -> { /* ignore */ }
+            );
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void renderThreadList(LinearLayout container) {
         container.removeAllViews();
         try {
-            JSONArray arr = new JSONArray(resp);
-            latestRawRows = arr;
+            addSectionLabel(container, "ลูกค้า / ห้องแชต (" + latestThreads.length() + ") • เลือกห้องเพื่อตอบกลับ");
 
-            if (arr.length() == 0) {
-                addInfoText(container, "ยังไม่มีข้อความแชตจากลูกค้าในตาราง " + tableName, "#94A3B8");
-                return;
-            }
+            for (int i = 0; i < latestThreads.length(); i++) {
+                JSONObject thread = latestThreads.getJSONObject(i);
+                long threadId = thread.optLong("id", -1);
+                String userId = thread.optString("user_id", "");
+                String email = emailByUserId.getOrDefault(userId, userId.isEmpty() ? ("#" + threadId) : userId);
+                String status = thread.optString("status", "open");
+                String preview = thread.optString("last_message_preview", "");
+                String lastAt = thread.optString("last_message_at", "");
+                int adminUnread = thread.optInt("admin_unread", 0);
 
-            // Group rows by room/ticket/user if multiple messages exist per customer
-            Map<String, List<JSONObject>> grouped = new HashMap<>();
-            List<String> keysOrder = new ArrayList<>();
-
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject row = arr.getJSONObject(i);
-                String groupKey = firstNonEmpty(row, "ticket_id", "room_id", "conversation_id", "user_id", "user_email", "email", "");
-                if (groupKey.isEmpty()) {
-                    groupKey = "row_" + i;
-                }
-                if (!grouped.containsKey(groupKey)) {
-                    grouped.put(groupKey, new ArrayList<>());
-                    keysOrder.add(groupKey);
-                }
-                grouped.get(groupKey).add(row);
-            }
-
-            if (selectedTicketOrUserId.isEmpty() && !keysOrder.isEmpty()) {
-                selectedTicketOrUserId = keysOrder.get(0);
-            }
-
-            addSectionLabel(container, "ลูกค้า / ห้องแชต (" + keysOrder.size() + ") • เลือกห้องเพื่อตอบกลับ");
-
-            for (String key : keysOrder) {
-                List<JSONObject> msgs = grouped.get(key);
-                JSONObject latest = msgs.get(msgs.size() - 1);
-
-                String subject = firstNonEmpty(latest, "subject", "title", "user_email", "email", "user_id", key);
-                String statusText = firstNonEmpty(latest, "status", "state", "open");
-                String sender = firstNonEmpty(latest, "sender", "sender_role", "role", "");
-                String msgText = firstNonEmpty(latest, "message", "body", "content", "last_message", "(ไม่มีข้อความ)");
-                String timeVal = firstNonEmpty(latest, "created_at", "updated_at", "timestamp", "");
-
-                boolean isSelected = key.equals(selectedTicketOrUserId);
+                boolean isSelected = threadId == selectedThreadId;
                 if (isSelected) {
-                    selectedSubject = subject;
+                    selectedLabel = email;
                 }
 
                 LinearLayout card = new LinearLayout(activity);
@@ -237,122 +248,157 @@ public class SupportChatManager {
                 LinearLayout topRow = new LinearLayout(activity);
                 topRow.setOrientation(LinearLayout.HORIZONTAL);
                 topRow.setGravity(Gravity.CENTER_VERTICAL);
-                topRow.setLayoutParams(new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
                 TextView tvTitle = new TextView(activity);
-                tvTitle.setText(subject + (msgs.size() > 1 ? " (" + msgs.size() + " ข้อความ)" : ""));
-                tvTitle.setTextSize(14f);
+                String title = email;
+                if (adminUnread > 0) {
+                    title = "(" + adminUnread + ") " + title;
+                }
+                tvTitle.setText(title);
+                tvTitle.setTextSize(13f);
                 tvTitle.setTypeface(tvTitle.getTypeface(), Typeface.BOLD);
                 tvTitle.setTextColor(Color.WHITE);
-                LinearLayout.LayoutParams lpTitle = new LinearLayout.LayoutParams(
-                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                LinearLayout.LayoutParams lpTitle = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
                 tvTitle.setLayoutParams(lpTitle);
                 topRow.addView(tvTitle);
 
-                TextView tvBadge = new TextView(activity);
-                tvBadge.setText(isSelected ? "กำลังเลือก" : statusText);
-                tvBadge.setTextSize(11f);
-                tvBadge.setTypeface(tvBadge.getTypeface(), Typeface.BOLD);
-                tvBadge.setTextColor(isSelected ? Color.parseColor("#60A5FA") : Color.parseColor("#34D399"));
-                topRow.addView(tvBadge);
+                TextView tvStatus = new TextView(activity);
+                tvStatus.setText(status);
+                tvStatus.setTextSize(11f);
+                tvStatus.setTextColor(Color.parseColor("#94A3B8"));
+                topRow.addView(tvStatus);
                 card.addView(topRow);
 
-                // Show recent messages in this thread so admin sees what customer sent
-                int startIdx = Math.max(0, msgs.size() - 4);
-                for (int m = startIdx; m < msgs.size(); m++) {
-                    JSONObject item = msgs.get(m);
-                    String who = firstNonEmpty(item, "sender", "sender_role", "role", "ลูกค้า");
-                    boolean isAdminMsg = "admin".equalsIgnoreCase(who) || "staff".equalsIgnoreCase(who) || "assistant".equalsIgnoreCase(who);
-                    String bodyStr = firstNonEmpty(item, "message", "body", "content", "last_message", "");
-                    String atStr = firstNonEmpty(item, "created_at", "timestamp", "");
-
-                    TextView bubble = new TextView(activity);
-                    String prefix = isAdminMsg ? "แอดมิน: " : "ลูกค้า: ";
-                    bubble.setText(prefix + bodyStr + (!atStr.isEmpty() ? "\n" + atStr : ""));
-                    bubble.setTextSize(12.5f);
-                    bubble.setTextColor(isAdminMsg ? Color.parseColor("#A7F3D0") : Color.parseColor("#F8FAFC"));
-                    int bp = dp(8);
-                    bubble.setPadding(bp, bp, bp, bp);
-                    bubble.setBackground(createCardBg(
-                            isAdminMsg ? "#064E3B" : "#1E293B",
-                            isAdminMsg ? "#059669" : "#334155",
-                            8f
-                    ));
-                    LinearLayout.LayoutParams lpBubble = new LinearLayout.LayoutParams(
+                if (!preview.isEmpty()) {
+                    TextView tvPrev = new TextView(activity);
+                    tvPrev.setText(preview);
+                    tvPrev.setTextSize(12f);
+                    tvPrev.setTextColor(Color.parseColor("#CBD5E1"));
+                    LinearLayout.LayoutParams lpPrev = new LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                    lpBubble.topMargin = dp(6);
-                    bubble.setLayoutParams(lpBubble);
-                    card.addView(bubble);
+                    lpPrev.topMargin = dp(4);
+                    tvPrev.setLayoutParams(lpPrev);
+                    card.addView(tvPrev);
                 }
 
-                card.setOnClickListener(v -> {
-                    selectedTicketOrUserId = key;
-                    selectedSubject = subject;
-                    if (activeReplyInput != null) {
-                        activeReplyInput.setHint("ตอบกลับ " + subject + "...");
+                if (!lastAt.isEmpty()) {
+                    TextView tvTime = new TextView(activity);
+                    tvTime.setText(lastAt);
+                    tvTime.setTextSize(11f);
+                    tvTime.setTextColor(Color.parseColor("#64748B"));
+                    LinearLayout.LayoutParams lpTime = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    lpTime.topMargin = dp(2);
+                    tvTime.setLayoutParams(lpTime);
+                    card.addView(tvTime);
+                }
+
+                // Show recent messages when selected
+                if (isSelected) {
+                    JSONArray msgs = messagesByThread.get(selectedThreadId);
+                    if (msgs != null && msgs.length() > 0) {
+                        int start = Math.max(0, msgs.length() - 8);
+                        for (int m = start; m < msgs.length(); m++) {
+                            JSONObject msg = msgs.getJSONObject(m);
+                            String role = msg.optString("sender_role", "customer");
+                            String body = msg.optString("body", "");
+                            String created = msg.optString("created_at", "");
+                            boolean isAdmin = "admin".equalsIgnoreCase(role);
+
+                            TextView bubble = new TextView(activity);
+                            bubble.setText((isAdmin ? "แอดมิน: " : "ลูกค้า: ") + body
+                                    + (created.isEmpty() ? "" : "\n" + created));
+                            bubble.setTextSize(12f);
+                            bubble.setTextColor(Color.WHITE);
+                            int bp = dp(8);
+                            bubble.setPadding(bp, bp, bp, bp);
+                            bubble.setBackground(createCardBg(
+                                    isAdmin ? "#065F46" : "#1E293B",
+                                    isAdmin ? "#10B981" : "#334155",
+                                    8f
+                            ));
+                            LinearLayout.LayoutParams lpBubble = new LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                            lpBubble.topMargin = dp(6);
+                            bubble.setLayoutParams(lpBubble);
+                            card.addView(bubble);
+                        }
+                    } else {
+                        TextView empty = new TextView(activity);
+                        empty.setText("ยังไม่มีข้อความในห้องนี้");
+                        empty.setTextSize(12f);
+                        empty.setTextColor(Color.parseColor("#64748B"));
+                        LinearLayout.LayoutParams lpEmpty = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        lpEmpty.topMargin = dp(6);
+                        empty.setLayoutParams(lpEmpty);
+                        card.addView(empty);
                     }
-                    renderRoomsResponse(tableName, resp, container);
+                }
+
+                final long tid = threadId;
+                final String label = email;
+                card.setOnClickListener(v -> {
+                    selectedThreadId = tid;
+                    selectedLabel = label;
+                    if (activeReplyInput != null) {
+                        activeReplyInput.setHint("ตอบกลับ " + label + "...");
+                    }
+                    loadMessagesThenRender(container);
                 });
 
                 container.addView(card);
             }
 
-            if (activeReplyInput != null && !selectedSubject.isEmpty()) {
-                activeReplyInput.setHint("ตอบกลับ " + selectedSubject + "...");
+            if (activeReplyInput != null && !selectedLabel.isEmpty()) {
+                activeReplyInput.setHint("ตอบกลับ " + selectedLabel + "...");
             }
         } catch (Exception e) {
-            addInfoText(container, "อ่านข้อความแชตไม่สำเร็จ: " + e.getMessage(), "#FCA5A5");
+            addInfoText(container, "แสดงห้องแชตไม่สำเร็จ: " + e.getMessage(), "#FCA5A5");
         }
     }
 
-    private void sendReplyToSelected(String message, EditText inputField, LinearLayout container) {
-        String table = resolvedTable != null ? resolvedTable : "support_messages";
-
+    private void sendReply(long threadId, String message, EditText inputField, LinearLayout container) {
         try {
-            JSONObject sample = latestRawRows.length() > 0 ? latestRawRows.getJSONObject(0) : null;
-            String msgCol = "message";
-            if (sample != null) {
-                if (sample.has("message")) msgCol = "message";
-                else if (sample.has("body")) msgCol = "body";
-                else if (sample.has("content")) msgCol = "content";
-                else if (sample.has("last_message")) msgCol = "last_message";
-            }
-
             JSONObject body = new JSONObject();
-            body.put(msgCol, message);
-
-            if (sample != null) {
-                if (sample.has("sender")) body.put("sender", "admin");
-                if (sample.has("sender_role")) body.put("sender_role", "admin");
-                if (sample.has("role")) body.put("role", "admin");
-                if (sample.has("ticket_id") && !selectedTicketOrUserId.isEmpty() && !selectedTicketOrUserId.startsWith("row_")) {
-                    body.put("ticket_id", selectedTicketOrUserId);
-                } else if (sample.has("room_id") && !selectedTicketOrUserId.isEmpty() && !selectedTicketOrUserId.startsWith("row_")) {
-                    body.put("room_id", selectedTicketOrUserId);
-                } else if (sample.has("user_id") && !selectedTicketOrUserId.isEmpty() && !selectedTicketOrUserId.startsWith("row_")) {
-                    body.put("user_id", selectedTicketOrUserId);
-                }
-            }
+            body.put("p_thread_id", threadId);
+            body.put("p_body", message);
+            body.put("p_image_url", JSONObject.NULL);
 
             SupabaseAdminClient.requestAsync(
                     webView,
-                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/" + table,
+                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/rpc/send_support_message",
                     "POST",
                     body,
-                    "return=representation",
+                    null,
                     (status, resp, err) -> activity.runOnUiThread(() -> {
                         if (err != null) {
                             Toast.makeText(activity, "ส่งข้อความไม่สำเร็จ: " + err.getMessage(), Toast.LENGTH_LONG).show();
                             return;
                         }
-                        if (status >= 200 && status < 300) {
-                            if (inputField != null) inputField.setText("");
-                            Toast.makeText(activity, "ส่งข้อความตอบกลับแล้ว", Toast.LENGTH_SHORT).show();
-                            loadRooms(container);
-                        } else {
-                            Toast.makeText(activity, "ส่งข้อความไม่สำเร็จ (HTTP " + status + "): " + SupabaseAdminClient.shortError(resp), Toast.LENGTH_LONG).show();
+                        if (status == 401 || status == 403) {
+                            Toast.makeText(activity,
+                                    "ไม่มีสิทธิ์ส่งข้อความ (HTTP " + status + "): ต้องล็อกอิน admin",
+                                    Toast.LENGTH_LONG).show();
+                            return;
                         }
+                        if (status < 200 || status >= 300) {
+                            Toast.makeText(activity,
+                                    "ส่งข้อความไม่สำเร็จ (HTTP " + status + "): " + SupabaseAdminClient.shortError(resp),
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        try {
+                            JSONObject result = new JSONObject(resp);
+                            if (!result.optBoolean("ok", true) && result.has("message")) {
+                                Toast.makeText(activity, result.optString("message", "ส่งไม่สำเร็จ"), Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                        } catch (Exception ignored) {
+                        }
+                        if (inputField != null) inputField.setText("");
+                        Toast.makeText(activity, "ส่งข้อความตอบกลับแล้ว", Toast.LENGTH_SHORT).show();
+                        loadThreads(container);
                     })
             );
         } catch (Exception e) {
@@ -360,24 +406,25 @@ public class SupportChatManager {
         }
     }
 
-    private Button createActionButton(String text, String bgHex, String textHex, String strokeHex, int leftMarginDp) {
-        Button btn = new Button(activity);
-        btn.setText(text);
-        btn.setTextSize(11f);
-        btn.setAllCaps(false);
-        btn.setTextColor(Color.parseColor(textHex));
-        btn.setMinHeight(0);
-        btn.setMinimumHeight(0);
-        int hPad = dp(10);
-        int vPad = dp(6);
-        btn.setPadding(hPad, vPad, hPad, vPad);
-        btn.setBackground(createCardBg(bgHex, strokeHex, 6f));
-
+    private void addSectionLabel(LinearLayout container, String text) {
+        TextView tv = new TextView(activity);
+        tv.setText(text);
+        tv.setTextSize(12f);
+        tv.setTypeface(tv.getTypeface(), Typeface.BOLD);
+        tv.setTextColor(Color.parseColor("#E2E8F0"));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = dp(leftMarginDp);
-        btn.setLayoutParams(lp);
-        return btn;
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(8);
+        tv.setLayoutParams(lp);
+        container.addView(tv);
+    }
+
+    private void addInfoText(LinearLayout container, String text, String colorHex) {
+        TextView tv = new TextView(activity);
+        tv.setText(text);
+        tv.setTextSize(13f);
+        tv.setTextColor(Color.parseColor(colorHex));
+        container.addView(tv);
     }
 
     private GradientDrawable createCardBg(String fillHex, String strokeHex, float radiusDp) {
@@ -386,43 +433,6 @@ public class SupportChatManager {
         gd.setStroke(dp(1), Color.parseColor(strokeHex));
         gd.setCornerRadius(dp((int) radiusDp));
         return gd;
-    }
-
-    private void addSectionLabel(LinearLayout container, String title) {
-        TextView tv = new TextView(activity);
-        tv.setText(title);
-        tv.setTextSize(12f);
-        tv.setTypeface(tv.getTypeface(), Typeface.BOLD);
-        tv.setTextColor(Color.parseColor("#CBD5E1"));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(8);
-        tv.setLayoutParams(lp);
-        container.addView(tv);
-    }
-
-    private String firstNonEmpty(JSONObject obj, String... keys) {
-        if (obj == null || keys == null) return "";
-        for (int i = 0; i < keys.length; i++) {
-            String k = keys[i];
-            if (i == keys.length - 1 && !obj.has(k)) {
-                return k;
-            }
-            if (obj.has(k) && !obj.isNull(k)) {
-                String val = obj.optString(k, "").trim();
-                if (!val.isEmpty() && !"null".equalsIgnoreCase(val)) {
-                    return val;
-                }
-            }
-        }
-        return "";
-    }
-
-    private void addInfoText(LinearLayout container, String text, String colorHex) {
-        TextView tv = new TextView(activity);
-        tv.setText(text);
-        tv.setTextColor(Color.parseColor(colorHex));
-        container.addView(tv);
     }
 
     private int dp(int value) {
