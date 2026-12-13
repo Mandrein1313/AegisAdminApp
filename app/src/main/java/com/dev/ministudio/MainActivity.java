@@ -139,6 +139,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         setupHomeUi();
+        setupBottomNav();
         setupNavigationDrawer();
         applyRoundedStyles();
 
@@ -151,6 +152,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 if (anyPanelShowing()) {
                     closeAllFullScreenPanels();
+                    highlightBottomNav(0);
                     return;
                 }
                 setEnabled(false);
@@ -159,6 +161,57 @@ public class MainActivity extends AppCompatActivity {
         });
 
         refreshHomeStats();
+    }
+
+
+    private void setupBottomNav() {
+        // ชื่อปุ่มตรงเว็บลูกค้า: หน้าแรก · แดชบอร์ด · แพ็กเกจ · เติมเงิน · บัญชี
+        setClick(R.id.navHome, () -> {
+            closeAllFullScreenPanels();
+            highlightBottomNav(0);
+            refreshHomeStats();
+        });
+        // แดชบอร์ด
+        setClick(R.id.navTopups, () -> {
+            closeAllFullScreenPanels();
+            highlightBottomNav(1);
+            refreshHomeStats();
+        });
+        // แพ็กเกจ -> โค้ดโปรโมชั่น
+        setClick(R.id.navChat, () -> {
+            highlightBottomNav(2);
+            openPromo();
+        });
+        // เติมเงิน
+        setClick(R.id.navUsers, () -> {
+            highlightBottomNav(3);
+            openTopups();
+        });
+        // บัญชี -> สมาชิก
+        setClick(R.id.navMore, () -> {
+            highlightBottomNav(4);
+            openUsers();
+        });
+        highlightBottomNav(0);
+    }
+
+    private void highlightBottomNav(int index) {
+        int[][] pairs = {
+                {R.id.navHomeIcon, R.id.navHomeLabel},
+                {R.id.navTopupsIcon, R.id.navTopupsLabel},
+                {R.id.navChatIcon, R.id.navChatLabel},
+                {R.id.navUsersIcon, R.id.navUsersLabel},
+                {R.id.navMoreIcon, R.id.navMoreLabel}
+        };
+        int active = Color.parseColor("#38BDF8");
+        int idle = Color.parseColor("#64748B");
+        for (int i = 0; i < pairs.length; i++) {
+            int color = (i == index) ? active : idle;
+            TextView icon = findViewById(pairs[i][0]);
+            TextView label = findViewById(pairs[i][1]);
+            if (icon != null) icon.setTextColor(color);
+            if (label != null) label.setTextColor(color);
+        }
     }
 
     private void setupHomeUi() {
@@ -483,16 +536,19 @@ public class MainActivity extends AppCompatActivity {
 
     private void openUsers() {
         closeAllFullScreenPanels();
+        highlightBottomNav(3);
         if (usersManager != null) usersManager.showFullScreenPanel();
     }
 
     private void openTopups() {
         closeAllFullScreenPanels();
+        highlightBottomNav(1);
         if (topupsManager != null) topupsManager.showFullScreenPanel();
     }
 
     private void openChat() {
         closeAllFullScreenPanels();
+        highlightBottomNav(2);
         if (supportChatManager != null) supportChatManager.showFullScreenPanel();
     }
 
