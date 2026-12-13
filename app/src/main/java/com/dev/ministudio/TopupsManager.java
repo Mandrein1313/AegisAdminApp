@@ -1,17 +1,20 @@
 package com.dev.ministudio;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -19,9 +22,7 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.net.URLEncoder;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,11 +32,6 @@ public class TopupsManager {
     private final Activity activity;
     private final WebView webView;
     private View panelView;
-
-    private static final List<String> CREDIT_COLUMN_CANDIDATES = Arrays.asList(
-            "credits", "balance", "credit_balance", "wallet_balance", "credit", "points"
-    );
-    private String resolvedCreditCol = null;
 
     public TopupsManager(Activity activity, WebView webView) {
         this.activity = activity;
@@ -193,7 +189,7 @@ public class TopupsManager {
         String method = firstNonEmpty(row, "method", "payment_method", "channel", "provider", "PromptPay");
         String st = row.optString("status", "pending").toLowerCase();
         String refCode = firstNonEmpty(row, "ref_code", "reference", "ref_no", "slip_ref", "tx_ref", "");
-        String note = firstNonEmpty(row, "note", "remark", "reason", "");
+        String note = firstNonEmpty(row, "admin_note", "note", "remark", "reason", "");
         String createdAt = firstNonEmpty(row, "created_at", "");
 
         LinearLayout card = new LinearLayout(activity);
@@ -302,11 +298,11 @@ public class TopupsManager {
 
         if (isPending) {
             Button btnApprove = createSmallButton("อนุมัติ", "#065F46", "#A7F3D0", 8);
-            btnApprove.setOnClickListener(v -> updateTopupStatus(id, userId, amount, "approved", container));
+            btnApprove.setOnClickListener(v -> reviewTopupRequest(id, true, null, container));
             btnRow.addView(btnApprove);
 
             Button btnReject = createSmallButton("ปฏิเสธ", "#7F1D1D", "#FECACA", 8);
-            btnReject.setOnClickListener(v -> updateTopupStatus(id, userId, amount, "rejected", container));
+            btnReject.setOnClickListener(v -> promptRejectReason(id, container));
             btnRow.addView(btnReject);
         }
 
@@ -385,112 +381,114 @@ public class TopupsManager {
         }
     }
 
-    private void updateTopupStatus(String topupId, String userId, double amount, String nextStatus, LinearLayout container) {
+    /** ปฏิเสธต้องมีเหตุผลตาม RPC */
+    private void promptRejectReason(String topupId, LinearLayout container) {
+        final EditText input = new EditText(activity);
+        input.setHint("ระบุเหตุผลที่ปฏิเสธ");
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setMinLines(2);
+        int pad = dp(16);
+        input.setPadding(pad, pad, pad, pad);
+
+        new AlertDialog.Builder(activity)
+                .setTitle("ปฏิเสธคำขอเติมเงิน")
+                .setMessage("กรุณาระบุเหตุผล (บังคับ)")
+                .setView(input)
+                .setPositiveButton("ยืนยันปฏิเสธ", (dialog, which) -> {
+                    String reason = input.getText() != null ? input.getText().toString().trim() : "";
+                    if (reason.isEmpty()) {
+                        Toast.makeText(activity, "ต้องระบุเหตุผลเมื่อปฏิเสธ", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    reviewTopupRequest(topupId, false, reason, container);
+                })
+                .setNegativeButton("ยกเลิก", null)
+                .show();
+    }
+
+    /**
+     * เรียก RPC review_topup_request (security definer)
+     * ห้าม PATCH ตาราง topup_requests / profiles โดยตรง
+     */
+    private void reviewTopupRequest(String topupId, boolean approve, String adminNote, LinearLayout container) {
         try {
-            String encodedId = URLEncoder.encode(topupId, "UTF-8");
+            long requestId = Long.parseLong(topupId.trim());
             JSONObject body = new JSONObject();
-            body.put("status", nextStatus);
+            body.put("p_request_id", requestId);
+            body.put("p_approve", approve);
+            if (adminNote != null && !adminNote.trim().isEmpty()) {
+                body.put("p_admin_note", adminNote.trim());
+            } else {
+                body.put("p_admin_note", JSONObject.NULL);
+            }
 
             SupabaseAdminClient.requestAsync(
                     webView,
-                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/topup_requests?id=eq." + encodedId,
-                    "PATCH",
+                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/rpc/review_topup_request",
+                    "POST",
                     body,
-                    "return=representation",
+                    null,
                     (status, resp, err) -> activity.runOnUiThread(() -> {
                         if (err != null) {
                             Toast.makeText(activity, "เกิดข้อผิดพลาด: " + err.getMessage(), Toast.LENGTH_SHORT).show();
                             return;
                         }
-                        if (status >= 200 && status < 300) {
-                            if ("approved".equals(nextStatus) && !userId.isEmpty() && amount > 0) {
-                                creditUserBalance(userId, amount, container);
-                            } else {
-                                Toast.makeText(activity, "อัปเดตสถานะเป็น " + nextStatus + " แล้ว", Toast.LENGTH_SHORT).show();
-                                loadTopups(container);
-                            }
-                        } else if (status == 401 || status == 403) {
+                        if (status == 401 || status == 403) {
                             Toast.makeText(
                                     activity,
-                                    "อัปเดตไม่สำเร็จ (HTTP " + status + "): ต้องล็อกอินแอดมินก่อนหรือตั้งสิทธิ์ RLS / RPC บน Supabase ครับ",
+                                    "ไม่มีสิทธิ์ (HTTP " + status + "): ต้องล็อกอินด้วยบัญชี admin (profiles.role = 'admin')",
                                     Toast.LENGTH_LONG
                             ).show();
-                        } else {
-                            Toast.makeText(activity, "อัปเดตสถานะไม่สำเร็จ (HTTP " + status + "): " + SupabaseAdminClient.shortError(resp), Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        if (status < 200 || status >= 300) {
+                            Toast.makeText(
+                                    activity,
+                                    "เรียก RPC ไม่สำเร็จ (HTTP " + status + "): " + SupabaseAdminClient.shortError(resp),
+                                    Toast.LENGTH_LONG
+                            ).show();
+                            return;
+                        }
+
+                        try {
+                            JSONObject result = new JSONObject(resp);
+                            boolean ok = result.optBoolean("ok", false);
+                            String message = result.optString("message", "");
+                            String st = result.optString("status", "");
+
+                            if (!ok) {
+                                Toast.makeText(
+                                        activity,
+                                        message.isEmpty() ? "ดำเนินการไม่สำเร็จ" : message,
+                                        Toast.LENGTH_LONG
+                                ).show();
+                                loadTopups(container);
+                                return;
+                            }
+
+                            if ("approved".equals(st)) {
+                                double newBal = result.optDouble("new_balance", -1);
+                                String msg = "อนุมัติและเติมเครดิตสำเร็จ";
+                                if (newBal >= 0) {
+                                    msg += " (ยอดใหม่ ฿" + String.format(java.util.Locale.US, "%.2f", newBal) + ")";
+                                }
+                                Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+                            } else if ("rejected".equals(st)) {
+                                Toast.makeText(activity, "ปฏิเสธคำขอแล้ว", Toast.LENGTH_SHORT).show();
+                            } else {
+                                Toast.makeText(activity, "อัปเดตสถานะสำเร็จ", Toast.LENGTH_SHORT).show();
+                            }
+                            loadTopups(container);
+                        } catch (Exception parseEx) {
+                            Toast.makeText(activity, "ดำเนินการแล้ว (รีเฟรชรายการ)", Toast.LENGTH_SHORT).show();
+                            loadTopups(container);
                         }
                     })
             );
+        } catch (NumberFormatException nfe) {
+            Toast.makeText(activity, "รหัสคำขอไม่ถูกต้อง: " + topupId, Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             Toast.makeText(activity, "เกิดข้อผิดพลาด: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void creditUserBalance(String userId, double amount, LinearLayout container) {
-        try {
-            String encodedUserId = URLEncoder.encode(userId, "UTF-8");
-            SupabaseAdminClient.requestAsync(
-                    webView,
-                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/profiles?select=*&id=eq." + encodedUserId,
-                    "GET",
-                    null,
-                    null,
-                    (status, resp, err) -> {
-                        if (err != null || status < 200 || status >= 300) {
-                            activity.runOnUiThread(() -> {
-                                Toast.makeText(activity, "อนุมัติแล้ว แต่ดึงข้อมูลโปรไฟล์ไม่ได้ (HTTP " + status + ")", Toast.LENGTH_LONG).show();
-                                loadTopups(container);
-                            });
-                            return;
-                        }
-                        try {
-                            JSONArray arr = new JSONArray(resp);
-                            if (arr.length() == 0) {
-                                activity.runOnUiThread(() -> loadTopups(container));
-                                return;
-                            }
-                            JSONObject profile = arr.getJSONObject(0);
-                            if (resolvedCreditCol == null) {
-                                for (String c : CREDIT_COLUMN_CANDIDATES) {
-                                    if (profile.has(c)) {
-                                        resolvedCreditCol = c;
-                                        break;
-                                    }
-                                }
-                            }
-                            if (resolvedCreditCol == null) {
-                                activity.runOnUiThread(() -> {
-                                    Toast.makeText(activity, "อนุมัติแล้ว แต่ไม่พบคอลัมน์เครดิตใน profiles", Toast.LENGTH_LONG).show();
-                                    loadTopups(container);
-                                });
-                                return;
-                            }
-
-                            double current = profile.optDouble(resolvedCreditCol, 0.0);
-                            JSONObject patch = new JSONObject();
-                            patch.put(resolvedCreditCol, current + amount);
-
-                            SupabaseAdminClient.requestAsync(
-                                    webView,
-                                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/profiles?id=eq." + encodedUserId,
-                                    "PATCH",
-                                    patch,
-                                    "return=representation",
-                                    (s2, r2, e2) -> activity.runOnUiThread(() -> {
-                                        if (e2 == null && s2 >= 200 && s2 < 300) {
-                                            Toast.makeText(activity, "อนุมัติและเติมเครดิต (" + resolvedCreditCol + ") +฿" + amount + " สำเร็จ", Toast.LENGTH_LONG).show();
-                                        } else {
-                                            Toast.makeText(activity, "อนุมัติแล้ว แต่เติมเครดิตไม่สำเร็จ (HTTP " + s2 + "): " + SupabaseAdminClient.shortError(r2), Toast.LENGTH_LONG).show();
-                                        }
-                                        loadTopups(container);
-                                    })
-                            );
-                        } catch (Exception ex) {
-                            activity.runOnUiThread(() -> loadTopups(container));
-                        }
-                    }
-            );
-        } catch (Exception e) {
-            loadTopups(container);
         }
     }
 
