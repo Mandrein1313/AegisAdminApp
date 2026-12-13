@@ -19,7 +19,7 @@
             android:layout_height="?attr/actionBarSize"
             android:background="#000000"
             android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar"
-            app:subtitle="Admin Login"
+            app:subtitle="Admin Console"
             app:subtitleTextColor="#FBBF24"
             app:title="Aegis Admin Console"
             app:titleTextColor="#F8FAFC" />
@@ -38,11 +38,23 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <WebView
-                android:id="@+id/adminWebView"
+            <LinearLayout
+                android:id="@+id/mainContentContainer"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="#000000" />
+                android:orientation="vertical">
+
+                <include
+                    android:id="@+id/adminOverviewGrid"
+                    layout="@layout/view_admin_overview_grid" />
+
+                <WebView
+                    android:id="@+id/adminWebView"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:background="#000000" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/offlineOverlay"
@@ -69,7 +81,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:gravity="center"
-                    android:text="ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตหรือ URL ของหน้า Admin Login แล้วลองใหม่อีกครั้ง"
+                    android:text="ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่อีกครั้ง"
                     android:textColor="#94A3B8"
                     android:textSize="14sp" />
 

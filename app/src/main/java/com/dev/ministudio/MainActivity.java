@@ -66,6 +66,7 @@ public class MainActivity extends AppCompatActivity {
     private ConnectionLogsManager connectionLogsManager;
     private AdminPasswordManager adminPasswordManager;
     private AdminSessionManager sessionManager;
+    private OverviewStatsManager overviewStatsManager;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -132,6 +133,8 @@ public class MainActivity extends AppCompatActivity {
         promoCodesManager = new PromoCodesManager(this, webView);
         connectionLogsManager = new ConnectionLogsManager(this, webView);
         adminPasswordManager = new AdminPasswordManager(this, webView);
+        overviewStatsManager = new OverviewStatsManager(this, webView);
+        overviewStatsManager.refreshStats();
         setupNavigationDrawer();
 
         webView.setBackgroundColor(Color.BLACK);
@@ -465,5 +468,23 @@ public class MainActivity extends AppCompatActivity {
             webView.destroy();
         }
         super.onDestroy();
+    }
+
+    public void openUsersPanelFromOverview() {
+        closeAllFullScreenPanels();
+        if (toolbar != null) toolbar.setSubtitle("จัดการสมาชิก & เติมเครดิต");
+        if (usersManager != null) usersManager.showFullScreenPanel();
+    }
+
+    public void openTopupsPanelFromOverview() {
+        closeAllFullScreenPanels();
+        if (toolbar != null) toolbar.setSubtitle("คำขอเติมเงินลูกค้า");
+        if (topupsManager != null) topupsManager.showFullScreenPanel();
+    }
+
+    public void openLogsPanelFromOverview() {
+        closeAllFullScreenPanels();
+        if (toolbar != null) toolbar.setSubtitle("Connection Logs");
+        if (connectionLogsManager != null) connectionLogsManager.showFullScreenPanel();
     }
 }
