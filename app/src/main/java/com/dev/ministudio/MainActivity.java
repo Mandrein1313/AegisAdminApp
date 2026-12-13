@@ -7,7 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.BitmapDrawable;
-import android.net.Uri;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Menu;
@@ -15,16 +15,10 @@ import android.view.MenuItem;
 import android.view.SubMenu;
 import android.view.View;
 import android.view.Window;
-import android.webkit.CookieManager;
-import android.webkit.WebChromeClient;
-import android.webkit.WebResourceError;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
 import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
@@ -38,26 +32,23 @@ import com.dev.ministudio.auth.AdminLoginActivity;
 import com.dev.ministudio.auth.AdminSessionManager;
 import com.google.android.material.navigation.NavigationView;
 
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class MainActivity extends AppCompatActivity {
-
-    public static final String ADMIN_LOGIN_URL = "https://mandrein1313.github.io/aegisvpn-web/admin-login.html";
-    public static final String ADMIN_DASHBOARD_URL = "https://mandrein1313.github.io/aegisvpn-web/admin.html";
-
-    private static final Set<String> ALLOWED_HOSTS = new HashSet<>(Arrays.asList(
-            "mandrein1313.github.io",
-            "supabase.co"
-    ));
 
     private DrawerLayout drawerLayout;
     private NavigationView navView;
     private WebView webView;
-    private ProgressBar progressBar;
-    private LinearLayout offlineOverlay;
     private Toolbar toolbar;
+
+    private TextView tvHomeGreeting;
+    private TextView tvHomeEmail;
+    private TextView tvHomeStatus;
+    private TextView tvStatMembers;
+    private TextView tvStatOrders;
+    private TextView tvStatPending;
+    private TextView tvStatChat;
 
     private UsersManager usersManager;
     private TopupsManager topupsManager;
@@ -66,7 +57,6 @@ public class MainActivity extends AppCompatActivity {
     private ConnectionLogsManager connectionLogsManager;
     private AdminPasswordManager adminPasswordManager;
     private AdminSessionManager sessionManager;
-    private OverviewStatsManager overviewStatsManager;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -83,7 +73,7 @@ public class MainActivity extends AppCompatActivity {
 
         Window window = getWindow();
         if (window != null) {
-            window.setStatusBarColor(Color.BLACK);
+            window.setStatusBarColor(Color.parseColor("#070B14"));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 View decorView = window.getDecorView();
                 decorView.setSystemUiVisibility(
@@ -95,11 +85,20 @@ public class MainActivity extends AppCompatActivity {
         drawerLayout = findViewById(R.id.drawerLayout);
         navView = findViewById(R.id.navView);
         toolbar = findViewById(R.id.adminToolbar);
+        webView = findViewById(R.id.adminWebView);
+
+        tvHomeGreeting = findViewById(R.id.tvHomeGreeting);
+        tvHomeEmail = findViewById(R.id.tvHomeEmail);
+        tvHomeStatus = findViewById(R.id.tvHomeStatus);
+        tvStatMembers = findViewById(R.id.tvStatMembers);
+        tvStatOrders = findViewById(R.id.tvStatOrders);
+        tvStatPending = findViewById(R.id.tvStatPending);
+        tvStatChat = findViewById(R.id.tvStatChat);
 
         if (toolbar != null) {
-            toolbar.setBackgroundColor(Color.BLACK);
-            toolbar.setTitle("Aegis Admin Console");
-            toolbar.setSubtitle("Admin Login");
+            toolbar.setBackgroundColor(Color.parseColor("#070B14"));
+            toolbar.setTitle("Aegis Admin");
+            toolbar.setSubtitle("หน้าหลัก");
             toolbar.setNavigationIcon(createHamburgerIcon(Color.WHITE));
             toolbar.setNavigationContentDescription("เปิดเมนู");
             try {
@@ -107,24 +106,19 @@ public class MainActivity extends AppCompatActivity {
             } catch (IllegalStateException ignored) {
             }
             toolbar.setNavigationOnClickListener(v -> {
-                if (drawerLayout != null) {
-                    if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
-                        drawerLayout.closeDrawer(GravityCompat.START);
-                    } else {
-                        drawerLayout.openDrawer(GravityCompat.START);
-                    }
+                if (drawerLayout == null) return;
+                if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    drawerLayout.closeDrawer(GravityCompat.START);
+                } else {
+                    drawerLayout.openDrawer(GravityCompat.START);
                 }
             });
         }
 
-        webView = findViewById(R.id.adminWebView);
-        progressBar = findViewById(R.id.pageProgressBar);
-        offlineOverlay = findViewById(R.id.offlineOverlay);
-        Button btnRetry = findViewById(R.id.btnRetry);
-
-        if (webView == null) {
-            Toast.makeText(this, "ไม่พบ WebView ในหน้าจอ", Toast.LENGTH_SHORT).show();
-            return;
+        // Hidden WebView still used by managers for token fallback
+        if (webView != null) {
+            webView.getSettings().setJavaScriptEnabled(true);
+            webView.setBackgroundColor(Color.TRANSPARENT);
         }
 
         usersManager = new UsersManager(this, webView);
@@ -133,89 +127,18 @@ public class MainActivity extends AppCompatActivity {
         promoCodesManager = new PromoCodesManager(this, webView);
         connectionLogsManager = new ConnectionLogsManager(this, webView);
         adminPasswordManager = new AdminPasswordManager(this, webView);
-        overviewStatsManager = new OverviewStatsManager(this, webView);
-        overviewStatsManager.refreshStats();
+
+        setupHomeUi();
         setupNavigationDrawer();
+        applyCardStyles();
 
-        webView.setBackgroundColor(Color.BLACK);
-        if (offlineOverlay != null) {
-            offlineOverlay.setBackgroundColor(Color.BLACK);
+        String name = sessionManager.getFullName();
+        String email = sessionManager.getEmail();
+        if (tvHomeGreeting != null) {
+            tvHomeGreeting.setText("สวัสดี, " + (name != null && !name.isEmpty() ? name : "Admin"));
         }
-
-        CookieManager cookieManager = CookieManager.getInstance();
-        cookieManager.setAcceptCookie(true);
-        cookieManager.setAcceptThirdPartyCookies(webView, true);
-
-        WebSettings settings = webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
-        settings.setLoadWithOverviewMode(true);
-        settings.setUseWideViewPort(true);
-        settings.setBuiltInZoomControls(true);
-        settings.setDisplayZoomControls(false);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                if (request == null) return true;
-                return handleUrlNavigation(request.getUrl());
-            }
-
-            @Override
-            @SuppressWarnings("deprecation")
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return handleUrlNavigation(url != null ? Uri.parse(url) : null);
-            }
-
-            @Override
-            public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                super.onPageStarted(view, url, favicon);
-                if (offlineOverlay != null) offlineOverlay.setVisibility(View.GONE);
-                if (progressBar != null) progressBar.setVisibility(View.VISIBLE);
-                if (toolbar != null && url != null) {
-                    toolbar.setSubtitle(url.contains("admin.html") ? "Admin Console" : "Admin Login");
-                }
-            }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                if (progressBar != null) progressBar.setVisibility(View.GONE);
-                if (webView != null) {
-                    webView.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
-                }
-            }
-
-            @Override
-            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                super.onReceivedError(view, request, error);
-                if (request != null && request.isForMainFrame()) {
-                    if (progressBar != null) progressBar.setVisibility(View.GONE);
-                    if (offlineOverlay != null) offlineOverlay.setVisibility(View.VISIBLE);
-                }
-            }
-        });
-
-        webView.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onProgressChanged(WebView view, int newProgress) {
-                if (progressBar != null) {
-                    progressBar.setProgress(newProgress);
-                    if (newProgress >= 100) {
-                        progressBar.setVisibility(View.GONE);
-                    }
-                }
-            }
-        });
-
-        if (btnRetry != null) {
-            btnRetry.setOnClickListener(v -> {
-                if (offlineOverlay != null) offlineOverlay.setVisibility(View.GONE);
-                loadFreshUrl(ADMIN_LOGIN_URL);
-            });
+        if (tvHomeEmail != null) {
+            tvHomeEmail.setText(email != null ? email : "");
         }
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -223,29 +146,142 @@ public class MainActivity extends AppCompatActivity {
             public void handleOnBackPressed() {
                 if (drawerLayout != null && drawerLayout.isDrawerOpen(GravityCompat.START)) {
                     drawerLayout.closeDrawer(GravityCompat.START);
-                } else if (usersManager != null && usersManager.isShowing()) {
-                    usersManager.closePanel();
-                } else if (topupsManager != null && topupsManager.isShowing()) {
-                    topupsManager.closePanel();
-                } else if (supportChatManager != null && supportChatManager.isShowing()) {
-                    supportChatManager.closePanel();
-                } else if (connectionLogsManager != null && connectionLogsManager.isShowing()) {
-                    connectionLogsManager.closePanel();
-                } else if (adminPasswordManager != null && adminPasswordManager.isShowing()) {
-                    adminPasswordManager.closePanel();
-                } else if (webView != null && webView.canGoBack()) {
-                    webView.goBack();
-                } else {
-                    finish();
+                    return;
                 }
+                if (anyPanelShowing()) {
+                    closeAllFullScreenPanels();
+                    if (toolbar != null) toolbar.setSubtitle("หน้าหลัก");
+                    return;
+                }
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
             }
         });
 
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState);
-        } else {
-            webView.loadUrl(ADMIN_LOGIN_URL);
+        refreshHomeStats();
+    }
+
+    private void setupHomeUi() {
+        Button btnRefresh = findViewById(R.id.btnHomeRefresh);
+        if (btnRefresh != null) {
+            btnRefresh.setOnClickListener(v -> refreshHomeStats());
         }
+
+        View btnTopups = findViewById(R.id.btnActionTopups);
+        if (btnTopups != null) {
+            btnTopups.setOnClickListener(v -> openTopups());
+        }
+        View btnChat = findViewById(R.id.btnActionChat);
+        if (btnChat != null) {
+            btnChat.setOnClickListener(v -> openChat());
+        }
+        View btnUsers = findViewById(R.id.btnActionUsers);
+        if (btnUsers != null) {
+            btnUsers.setOnClickListener(v -> openUsers());
+        }
+        View btnPromo = findViewById(R.id.btnActionPromo);
+        if (btnPromo != null) {
+            btnPromo.setOnClickListener(v -> openPromo());
+        }
+        View btnLogs = findViewById(R.id.btnActionLogs);
+        if (btnLogs != null) {
+            btnLogs.setOnClickListener(v -> openLogs());
+        }
+
+        // Tap stats to open related panel
+        View cardPending = findViewById(R.id.cardPendingTopups);
+        if (cardPending != null) cardPending.setOnClickListener(v -> openTopups());
+        View cardChat = findViewById(R.id.cardUnreadChat);
+        if (cardChat != null) cardChat.setOnClickListener(v -> openChat());
+        View cardMembers = findViewById(R.id.cardMembers);
+        if (cardMembers != null) cardMembers.setOnClickListener(v -> openUsers());
+    }
+
+    private void applyCardStyles() {
+        int[] ids = {
+                R.id.cardMembers, R.id.cardOrders, R.id.cardPendingTopups, R.id.cardUnreadChat,
+                R.id.btnActionTopups, R.id.btnActionChat, R.id.btnActionUsers,
+                R.id.btnActionPromo, R.id.btnActionLogs
+        };
+        for (int id : ids) {
+            View v = findViewById(id);
+            if (v != null) {
+                v.setBackground(roundedBg("#0F172A", "#1E293B", 14f));
+            }
+        }
+    }
+
+    private GradientDrawable roundedBg(String fill, String stroke, float radiusDp) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(Color.parseColor(fill));
+        gd.setStroke(dp(1), Color.parseColor(stroke));
+        gd.setCornerRadius(dp((int) radiusDp));
+        return gd;
+    }
+
+    private int dp(int v) {
+        return Math.max(1, Math.round(v * getResources().getDisplayMetrics().density));
+    }
+
+    private void refreshHomeStats() {
+        if (tvHomeStatus != null) tvHomeStatus.setText("กำลังโหลด...");
+
+        // profiles count
+        SupabaseAdminClient.requestAsync(webView,
+                SupabaseAdminClient.SUPABASE_URL + "/rest/v1/profiles?select=id&limit=1000",
+                "GET", null, null,
+                (status, resp, err) -> runOnUiThread(() -> {
+                    int n = countJsonArray(status, resp, err);
+                    if (tvStatMembers != null) tvStatMembers.setText(n >= 0 ? n + " บัญชี" : "—");
+                }));
+
+        // financial transactions count
+        SupabaseAdminClient.requestAsync(webView,
+                SupabaseAdminClient.SUPABASE_URL + "/rest/v1/financial_transactions?select=id&limit=1000",
+                "GET", null, null,
+                (status, resp, err) -> runOnUiThread(() -> {
+                    int n = countJsonArray(status, resp, err);
+                    if (tvStatOrders != null) tvStatOrders.setText(n >= 0 ? n + " รายการ" : "—");
+                }));
+
+        // pending topups
+        SupabaseAdminClient.requestAsync(webView,
+                SupabaseAdminClient.SUPABASE_URL + "/rest/v1/topup_requests?status=eq.pending&select=id&limit=100",
+                "GET", null, null,
+                (status, resp, err) -> runOnUiThread(() -> {
+                    int n = countJsonArray(status, resp, err);
+                    if (tvStatPending != null) tvStatPending.setText(n >= 0 ? String.valueOf(n) : "—");
+                }));
+
+        // chat unread threads
+        SupabaseAdminClient.requestAsync(webView,
+                SupabaseAdminClient.SUPABASE_URL + "/rest/v1/support_threads?admin_unread=gt.0&select=id&limit=100",
+                "GET", null, null,
+                (status, resp, err) -> runOnUiThread(() -> {
+                    int n = countJsonArray(status, resp, err);
+                    if (tvStatChat != null) tvStatChat.setText(n >= 0 ? String.valueOf(n) : "—");
+                    if (tvHomeStatus != null) {
+                        tvHomeStatus.setText("อัปเดตล่าสุดเมื่อสักครู่");
+                    }
+                }));
+    }
+
+    private int countJsonArray(int status, String resp, Exception err) {
+        if (err != null || status < 200 || status >= 300 || resp == null) return -1;
+        try {
+            JSONArray arr = new JSONArray(resp);
+            return arr.length();
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private boolean anyPanelShowing() {
+        return (usersManager != null && usersManager.isShowing())
+                || (topupsManager != null && topupsManager.isShowing())
+                || (supportChatManager != null && supportChatManager.isShowing())
+                || (connectionLogsManager != null && connectionLogsManager.isShowing())
+                || (adminPasswordManager != null && adminPasswordManager.isShowing());
     }
 
     private void closeAllFullScreenPanels() {
@@ -256,12 +292,43 @@ public class MainActivity extends AppCompatActivity {
         if (adminPasswordManager != null) adminPasswordManager.closePanel();
     }
 
+    private void openUsers() {
+        closeAllFullScreenPanels();
+        if (toolbar != null) toolbar.setSubtitle("จัดการสมาชิก");
+        if (usersManager != null) usersManager.showFullScreenPanel();
+    }
+
+    private void openTopups() {
+        closeAllFullScreenPanels();
+        if (toolbar != null) toolbar.setSubtitle("คำขอเติมเงิน");
+        if (topupsManager != null) topupsManager.showFullScreenPanel();
+    }
+
+    private void openChat() {
+        closeAllFullScreenPanels();
+        if (toolbar != null) toolbar.setSubtitle("แชตลูกค้า");
+        if (supportChatManager != null) supportChatManager.showFullScreenPanel();
+    }
+
+    private void openPromo() {
+        closeAllFullScreenPanels();
+        if (toolbar != null) toolbar.setSubtitle("โค้ดโปรโมชั่น");
+        if (promoCodesManager != null) promoCodesManager.showManagerDialog();
+    }
+
+    private void openLogs() {
+        closeAllFullScreenPanels();
+        if (toolbar != null) toolbar.setSubtitle("Connection Logs");
+        if (connectionLogsManager != null) connectionLogsManager.showFullScreenPanel();
+    }
+
     private void setupNavigationDrawer() {
         if (navView == null) return;
         Menu menu = navView.getMenu();
         menu.clear();
 
-        SubMenu adminSections = menu.addSubMenu("ทางลัดหน้าแอดมิน");
+        SubMenu adminSections = menu.addSubMenu("งานแอดมิน");
+        adminSections.add(1, 100, 0, "หน้าหลัก");
         adminSections.add(1, 101, 1, "จัดการสมาชิก & เติมเครดิต");
         adminSections.add(1, 102, 2, "คำขอเติมเงินลูกค้า");
         adminSections.add(1, 103, 3, "แชตลูกค้า (Live Support)");
@@ -269,57 +336,35 @@ public class MainActivity extends AppCompatActivity {
         adminSections.add(1, 105, 5, "Connection Logs");
         adminSections.add(1, 106, 6, "ตั้งค่ารหัสผ่าน Admin");
 
-        SubMenu pagesGroup = menu.addSubMenu("หน้าหลักและระบบ");
-        pagesGroup.add(2, 201, 1, "หน้าเข้าสู่ระบบแอดมิน");
-        pagesGroup.add(2, 202, 2, "หน้า Console หลัก");
-        pagesGroup.add(2, 203, 3, "ล้างแคช & โหลดสด");
-        pagesGroup.add(2, 204, 4, "เปิดในเบราว์เซอร์ภายนอก");
-        pagesGroup.add(2, 205, 5, "ออกจากระบบ (Logout)");
+        SubMenu systemGroup = menu.addSubMenu("ระบบ");
+        systemGroup.add(2, 201, 1, "รีเฟรชข้อมูลหน้าหลัก");
+        systemGroup.add(2, 205, 2, "ออกจากระบบ (Logout)");
 
         navView.setNavigationItemSelectedListener(item -> {
             int id = item.getItemId();
-            if (id == 101) {
+            if (id == 100) {
                 closeAllFullScreenPanels();
-                if (toolbar != null) toolbar.setSubtitle("จัดการสมาชิก & เติมเครดิต");
-                if (usersManager != null) usersManager.showFullScreenPanel();
+                if (toolbar != null) toolbar.setSubtitle("หน้าหลัก");
+                refreshHomeStats();
+            } else if (id == 101) {
+                openUsers();
             } else if (id == 102) {
-                closeAllFullScreenPanels();
-                if (toolbar != null) toolbar.setSubtitle("คำขอเติมเงินลูกค้า");
-                if (topupsManager != null) topupsManager.showFullScreenPanel();
+                openTopups();
             } else if (id == 103) {
-                closeAllFullScreenPanels();
-                if (toolbar != null) toolbar.setSubtitle("แชตลูกค้า (Live Support)");
-                if (supportChatManager != null) supportChatManager.showFullScreenPanel();
+                openChat();
             } else if (id == 104) {
-                closeAllFullScreenPanels();
-                if (toolbar != null) toolbar.setSubtitle("สร้างโค้ดเครดิต / โปรโมชั่น");
-                if (promoCodesManager != null) promoCodesManager.showManagerDialog();
+                openPromo();
             } else if (id == 105) {
-                closeAllFullScreenPanels();
-                if (toolbar != null) toolbar.setSubtitle("Connection Logs");
-                if (connectionLogsManager != null) connectionLogsManager.showFullScreenPanel();
+                openLogs();
             } else if (id == 106) {
                 closeAllFullScreenPanels();
                 if (toolbar != null) toolbar.setSubtitle("ตั้งค่ารหัสผ่าน Admin");
                 if (adminPasswordManager != null) adminPasswordManager.showFullScreenPanel();
             } else if (id == 201) {
                 closeAllFullScreenPanels();
-                openAdminUrl(ADMIN_LOGIN_URL);
-            } else if (id == 202) {
-                closeAllFullScreenPanels();
-                openAdminUrl(ADMIN_DASHBOARD_URL);
-            } else if (id == 203) {
-                closeAllFullScreenPanels();
-                clearCacheAndReloadFresh();
-            } else if (id == 204) {
-                String currentUrl = (webView != null && webView.getUrl() != null)
-                        ? webView.getUrl()
-                        : ADMIN_LOGIN_URL;
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl)));
-                } catch (Exception e) {
-                    Toast.makeText(this, "ไม่สามารถเปิดเบราว์เซอร์ได้", Toast.LENGTH_SHORT).show();
-                }
+                if (toolbar != null) toolbar.setSubtitle("หน้าหลัก");
+                refreshHomeStats();
+                Toast.makeText(this, "รีเฟรชแล้ว", Toast.LENGTH_SHORT).show();
             } else if (id == 205) {
                 logoutToLoginScreen();
             }
@@ -329,36 +374,6 @@ public class MainActivity extends AppCompatActivity {
             }
             return true;
         });
-    }
-
-    private void openAdminUrl(String targetUrl) {
-        if (offlineOverlay != null) offlineOverlay.setVisibility(View.GONE);
-        if (webView != null) {
-            webView.loadUrl(targetUrl);
-        }
-    }
-
-    private void loadFreshUrl(String targetUrl) {
-        if (offlineOverlay != null) offlineOverlay.setVisibility(View.GONE);
-        if (webView != null) {
-            webView.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
-            webView.loadUrl(targetUrl);
-        }
-    }
-
-    private void clearCacheAndReloadFresh() {
-        if (offlineOverlay != null) offlineOverlay.setVisibility(View.GONE);
-        if (webView == null) return;
-
-        webView.clearCache(true);
-        webView.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
-
-        String currentUrl = webView.getUrl();
-        if (currentUrl == null || currentUrl.trim().isEmpty()) {
-            currentUrl = ADMIN_LOGIN_URL;
-        }
-        webView.loadUrl(currentUrl);
-        Toast.makeText(this, "ล้างแคชและกำลังโหลดหน้าใหม่แล้ว", Toast.LENGTH_SHORT).show();
     }
 
     private BitmapDrawable createHamburgerIcon(int color) {
@@ -385,36 +400,6 @@ public class MainActivity extends AppCompatActivity {
         return new BitmapDrawable(getResources(), bitmap);
     }
 
-    private boolean handleUrlNavigation(Uri uri) {
-        if (uri == null || uri.getScheme() == null) return true;
-        String scheme = uri.getScheme().toLowerCase();
-        if (!"https".equals(scheme)) {
-            Toast.makeText(this, "อนุญาตเฉพาะการเชื่อมต่อ HTTPS เท่านั้น", Toast.LENGTH_SHORT).show();
-            return true;
-        }
-        String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
-        if (isAllowedHost(host)) {
-            return false;
-        }
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
-            startActivity(intent);
-        } catch (Exception e) {
-            Toast.makeText(this, "ไม่สามารถเปิดลิงก์ภายนอกได้", Toast.LENGTH_SHORT).show();
-        }
-        return true;
-    }
-
-    private boolean isAllowedHost(String host) {
-        if (host.isEmpty()) return false;
-        for (String allowed : ALLOWED_HOSTS) {
-            if (host.equals(allowed) || host.endsWith("." + allowed)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private void logoutToLoginScreen() {
         if (sessionManager != null) {
             sessionManager.clearSession();
@@ -427,10 +412,8 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        menu.add(0, 1, 0, "หน้าเข้าสู่ระบบแอดมิน");
-        menu.add(0, 2, 1, "รีเฟรชหน้า");
-        menu.add(0, 3, 2, "ล้างแคช & โหลดสด");
-        menu.add(0, 4, 3, "ออกจากระบบ");
+        menu.add(0, 1, 0, "รีเฟรชข้อมูล");
+        menu.add(0, 2, 1, "ออกจากระบบ");
         return true;
     }
 
@@ -438,28 +421,15 @@ public class MainActivity extends AppCompatActivity {
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         int id = item.getItemId();
         if (id == 1) {
-            openAdminUrl(ADMIN_LOGIN_URL);
+            closeAllFullScreenPanels();
+            if (toolbar != null) toolbar.setSubtitle("หน้าหลัก");
+            refreshHomeStats();
             return true;
         } else if (id == 2) {
-            if (offlineOverlay != null) offlineOverlay.setVisibility(View.GONE);
-            if (webView != null) webView.reload();
-            return true;
-        } else if (id == 3) {
-            clearCacheAndReloadFresh();
-            return true;
-        } else if (id == 4) {
             logoutToLoginScreen();
             return true;
         }
         return super.onOptionsItemSelected(item);
-    }
-
-    @Override
-    protected void onSaveInstanceState(@NonNull Bundle outState) {
-        super.onSaveInstanceState(outState);
-        if (webView != null) {
-            webView.saveState(outState);
-        }
     }
 
     @Override
@@ -468,23 +438,5 @@ public class MainActivity extends AppCompatActivity {
             webView.destroy();
         }
         super.onDestroy();
-    }
-
-    public void openUsersPanelFromOverview() {
-        closeAllFullScreenPanels();
-        if (toolbar != null) toolbar.setSubtitle("จัดการสมาชิก & เติมเครดิต");
-        if (usersManager != null) usersManager.showFullScreenPanel();
-    }
-
-    public void openTopupsPanelFromOverview() {
-        closeAllFullScreenPanels();
-        if (toolbar != null) toolbar.setSubtitle("คำขอเติมเงินลูกค้า");
-        if (topupsManager != null) topupsManager.showFullScreenPanel();
-    }
-
-    public void openLogsPanelFromOverview() {
-        closeAllFullScreenPanels();
-        if (toolbar != null) toolbar.setSubtitle("Connection Logs");
-        if (connectionLogsManager != null) connectionLogsManager.showFullScreenPanel();
     }
 }
