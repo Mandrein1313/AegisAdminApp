@@ -163,7 +163,6 @@ public class MainActivity extends AppCompatActivity {
         refreshHomeStats();
     }
 
-
     private void setupBottomNav() {
         // Admin shortcuts on bottom bar only
         setClick(R.id.navHome, () -> {
@@ -498,13 +497,11 @@ public class MainActivity extends AppCompatActivity {
         if (row == null || keys == null) return "";
         for (String k : keys) {
             if (k == null) continue;
-            // last arg may be default literal if no column matched — handled below
             if (row.has(k) && !row.isNull(k)) {
                 String v = row.optString(k, "").trim();
                 if (!v.isEmpty() && !"null".equalsIgnoreCase(v)) return v;
             }
         }
-        // if last key looks like a default fallback value (no column with that name)
         if (keys.length > 0) {
             String last = keys[keys.length - 1];
             if (!row.has(last)) return last == null ? "" : last;
@@ -561,6 +558,7 @@ public class MainActivity extends AppCompatActivity {
         return (usersManager != null && usersManager.isShowing())
                 || (topupsManager != null && topupsManager.isShowing())
                 || (supportChatManager != null && supportChatManager.isShowing())
+                || (promoCodesManager != null && promoCodesManager.isShowing())
                 || (connectionLogsManager != null && connectionLogsManager.isShowing())
                 || (adminPasswordManager != null && adminPasswordManager.isShowing());
     }
@@ -569,6 +567,7 @@ public class MainActivity extends AppCompatActivity {
         if (usersManager != null) usersManager.closePanel();
         if (topupsManager != null) topupsManager.closePanel();
         if (supportChatManager != null) supportChatManager.closePanel();
+        if (promoCodesManager != null) promoCodesManager.closePanel();
         if (connectionLogsManager != null) connectionLogsManager.closePanel();
         if (adminPasswordManager != null) adminPasswordManager.closePanel();
     }
@@ -621,6 +620,7 @@ public class MainActivity extends AppCompatActivity {
             int id = item.getItemId();
             if (id == 100) {
                 closeAllFullScreenPanels();
+                highlightBottomNav(0);
                 refreshHomeStats();
             } else if (id == 101) openUsers();
             else if (id == 102) openTopups();
@@ -632,6 +632,7 @@ public class MainActivity extends AppCompatActivity {
                 if (adminPasswordManager != null) adminPasswordManager.showFullScreenPanel();
             } else if (id == 201) {
                 closeAllFullScreenPanels();
+                highlightBottomNav(0);
                 refreshHomeStats();
             } else if (id == 205) logoutToLoginScreen();
             if (drawerLayout != null) drawerLayout.closeDrawer(GravityCompat.START);
@@ -655,7 +656,6 @@ public class MainActivity extends AppCompatActivity {
         canvas.drawLine(left, size * 0.70f, right, size * 0.70f, paint);
         return new BitmapDrawable(getResources(), bitmap);
     }
-
 
     private void reviewTopupFromHome(String topupId, boolean approve, String adminNote) {
         try {
