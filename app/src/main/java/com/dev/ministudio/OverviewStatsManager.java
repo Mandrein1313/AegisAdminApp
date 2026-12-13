@@ -1,111 +1,93 @@
 package com.dev.ministudio;
 
 import android.app.Activity;
-import android.view.View;
-import android.webkit.WebView;
 import android.widget.TextView;
 
 import org.json.JSONArray;
 
+/**
+ * โหลดสถิติหน้าหลัก — ใช้ id จาก activity_main.xml ชุดใหม่
+ * (tvStatMembers / tvStatOrders / tvStatPending / tvStatChat)
+ *
+ * ถ้า MainActivity โหลดสถิติเองอยู่แล้ว ไฟล์นี้เป็นทางเลือกสำรอง
+ * ไม่บังคับต้องเรียกใช้
+ */
 public class OverviewStatsManager {
 
     private final Activity activity;
-    private final WebView webView;
+    private final android.webkit.WebView webView;
 
-    private TextView tvUsersCount;
-    private TextView tvOrdersCount;
-    private TextView tvServersStatus;
-    private TextView tvLogPolicy;
+    private TextView tvMembers;
+    private TextView tvOrders;
+    private TextView tvPending;
+    private TextView tvChat;
+    private TextView tvStatus;
 
-    public OverviewStatsManager(Activity activity, WebView webView) {
+    public OverviewStatsManager(Activity activity, android.webkit.WebView webView) {
         this.activity = activity;
         this.webView = webView;
         bindViews();
     }
 
     private void bindViews() {
-        View grid = activity.findViewById(R.id.adminOverviewGrid);
-        if (grid == null) return;
-
-        tvUsersCount = grid.findViewById(R.id.tvOverviewUsersCount);
-        tvOrdersCount = grid.findViewById(R.id.tvOverviewOrdersCount);
-        tvServersStatus = grid.findViewById(R.id.tvOverviewServersStatus);
-        tvLogPolicy = grid.findViewById(R.id.tvOverviewLogPolicy);
-
-        View cardUsers = grid.findViewById(R.id.cardUsersCount);
-        View cardOrders = grid.findViewById(R.id.cardOrdersCount);
-        View cardServers = grid.findViewById(R.id.cardServersStatus);
-        View cardPolicy = grid.findViewById(R.id.cardLogPolicy);
-
-        if (cardUsers != null) {
-            cardUsers.setOnClickListener(v -> {
-                if (activity instanceof MainActivity) {
-                    ((MainActivity) activity).openUsersPanelFromOverview();
-                }
-            });
-        }
-        if (cardOrders != null) {
-            cardOrders.setOnClickListener(v -> {
-                if (activity instanceof MainActivity) {
-                    ((MainActivity) activity).openTopupsPanelFromOverview();
-                }
-            });
-        }
-        if (cardServers != null) {
-            cardServers.setOnClickListener(v -> refreshStats());
-        }
-        if (cardPolicy != null) {
-            cardPolicy.setOnClickListener(v -> {
-                if (activity instanceof MainActivity) {
-                    ((MainActivity) activity).openLogsPanelFromOverview();
-                }
-            });
-        }
+        if (activity == null) return;
+        // id ชุดใหม่จาก activity_main.xml
+        tvMembers = activity.findViewById(R.id.tvStatMembers);
+        tvOrders = activity.findViewById(R.id.tvStatOrders);
+        tvPending = activity.findViewById(R.id.tvStatPending);
+        tvChat = activity.findViewById(R.id.tvStatChat);
+        tvStatus = activity.findViewById(R.id.tvHomeStatus);
     }
 
-    public void refreshStats() {
-        if (tvServersStatus != null) {
-            tvServersStatus.setText("4 / 4 Nodes");
-        }
-        if (tvLogPolicy != null) {
-            tvLogPolicy.setText("เปิดใช้งาน (≥ 90 วัน)");
-        }
-        loadUsersCount();
-        loadOrdersCount();
+    public void refresh() {
+        bindViews();
+        if (tvStatus != null) tvStatus.setText("กำลังโหลด...");
+
+        getCount("/rest/v1/profiles?select=id&limit=1000", count -> {
+            if (tvMembers != null) {
+                tvMembers.setText(count >= 0 ? count + " บัญชี" : "—");
+            }
+        });
+
+        getCount("/rest/v1/financial_transactions?select=id&limit=1000", count -> {
+            if (tvOrders != null) {
+                tvOrders.setText(count >= 0 ? count + " รายการ" : "—");
+            }
+        });
+
+        getCount("/rest/v1/topup_requests?status=eq.pending&select=id&limit=100", count -> {
+            if (tvPending != null) {
+                tvPending.setText(count >= 0 ? String.valueOf(count) : "—");
+            }
+        });
+
+        getCount("/rest/v1/support_threads?admin_unread=gt.0&select=id&limit=100", count -> {
+            if (tvChat != null) {
+                tvChat.setText(count >= 0 ? String.valueOf(count) : "—");
+            }
+            if (tvStatus != null) {
+                tvStatus.setText("อัปเดตล่าสุดเมื่อสักครู่");
+            }
+        });
     }
 
-    private void loadUsersCount() {
-        String url = SupabaseAdminClient.SUPABASE_URL + "/rest/v1/profiles?select=id&limit=1000";
+    private interface CountCallback {
+        void onCount(int count);
+    }
+
+    private void getCount(String path, CountCallback cb) {
+        String url = SupabaseAdminClient.SUPABASE_URL + path;
         SupabaseAdminClient.requestAsync(webView, url, "GET", null, null, (status, resp, err) ->
                 activity.runOnUiThread(() -> {
-                    if (tvUsersCount == null) return;
-                    if (err == null && status >= 200 && status < 300 && resp != null) {
-                        try {
-                            JSONArray arr = new JSONArray(resp);
-                            tvUsersCount.setText(arr.length() + " บัญชี");
-                            return;
-                        } catch (Exception ignored) {
-                        }
+                    if (err != null || status < 200 || status >= 300 || resp == null) {
+                        cb.onCount(-1);
+                        return;
                     }
-                    tvUsersCount.setText("0 บัญชี");
-                })
-        );
-    }
-
-    private void loadOrdersCount() {
-        String url = SupabaseAdminClient.SUPABASE_URL + "/rest/v1/topup_requests?select=id&limit=1000";
-        SupabaseAdminClient.requestAsync(webView, url, "GET", null, null, (status, resp, err) ->
-                activity.runOnUiThread(() -> {
-                    if (tvOrdersCount == null) return;
-                    if (err == null && status >= 200 && status < 300 && resp != null) {
-                        try {
-                            JSONArray arr = new JSONArray(resp);
-                            tvOrdersCount.setText(arr.length() + " รายการ");
-                            return;
-                        } catch (Exception ignored) {
-                        }
+                    try {
+                        cb.onCount(new JSONArray(resp).length());
+                    } catch (Exception e) {
+                        cb.onCount(-1);
                     }
-                    tvOrdersCount.setText("0 รายการ");
                 })
         );
     }
