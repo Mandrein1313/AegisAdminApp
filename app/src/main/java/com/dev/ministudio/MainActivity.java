@@ -14,6 +14,8 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.Menu;
@@ -69,6 +71,19 @@ public class MainActivity extends AppCompatActivity {
     private ConnectionLogsManager connectionLogsManager;
     private AdminPasswordManager adminPasswordManager;
     private AdminSessionManager sessionManager;
+    private AbuseManager abuseManager;
+    private final Handler autoRefreshHandler = new Handler(Looper.getMainLooper());
+    private static final long AUTO_REFRESH_MS = 30_000L;
+    private final Runnable autoRefreshRunnable = new Runnable() {
+        @Override public void run() {
+            if (isFinishing()) return;
+            if (!anyPanelShowing()) {
+                refreshHomeStats();
+                if (abuseManager != null) abuseManager.checkOpenReports();
+            }
+            autoRefreshHandler.postDelayed(this, AUTO_REFRESH_MS);
+        }
+    };
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -85,7 +100,7 @@ public class MainActivity extends AppCompatActivity {
 
         Window window = getWindow();
         if (window != null) {
-            window.setStatusBarColor(Color.BLACK);
+            window.setStatusBarColor(Color.parseColor("#070B14"));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 View decor = window.getDecorView();
                 decor.setSystemUiVisibility(decor.getSystemUiVisibility() & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
@@ -132,6 +147,7 @@ public class MainActivity extends AppCompatActivity {
         promoCodesManager = new PromoCodesManager(this, webView);
         connectionLogsManager = new ConnectionLogsManager(this, webView);
         adminPasswordManager = new AdminPasswordManager(this, webView);
+        abuseManager = new AbuseManager(this, webView);
 
         if (tvHomeEmail != null) {
             String email = sessionManager.getEmail();
@@ -161,7 +177,9 @@ public class MainActivity extends AppCompatActivity {
         });
 
         refreshHomeStats();
+        if (abuseManager != null) abuseManager.checkOpenReports();
     }
+
 
     private void setupBottomNav() {
         // Admin shortcuts on bottom bar only
@@ -497,11 +515,13 @@ public class MainActivity extends AppCompatActivity {
         if (row == null || keys == null) return "";
         for (String k : keys) {
             if (k == null) continue;
+            // last arg may be default literal if no column matched — handled below
             if (row.has(k) && !row.isNull(k)) {
                 String v = row.optString(k, "").trim();
                 if (!v.isEmpty() && !"null".equalsIgnoreCase(v)) return v;
             }
         }
+        // if last key looks like a default fallback value (no column with that name)
         if (keys.length > 0) {
             String last = keys[keys.length - 1];
             if (!row.has(last)) return last == null ? "" : last;
@@ -558,7 +578,6 @@ public class MainActivity extends AppCompatActivity {
         return (usersManager != null && usersManager.isShowing())
                 || (topupsManager != null && topupsManager.isShowing())
                 || (supportChatManager != null && supportChatManager.isShowing())
-                || (promoCodesManager != null && promoCodesManager.isShowing())
                 || (connectionLogsManager != null && connectionLogsManager.isShowing())
                 || (adminPasswordManager != null && adminPasswordManager.isShowing());
     }
@@ -567,7 +586,6 @@ public class MainActivity extends AppCompatActivity {
         if (usersManager != null) usersManager.closePanel();
         if (topupsManager != null) topupsManager.closePanel();
         if (supportChatManager != null) supportChatManager.closePanel();
-        if (promoCodesManager != null) promoCodesManager.closePanel();
         if (connectionLogsManager != null) connectionLogsManager.closePanel();
         if (adminPasswordManager != null) adminPasswordManager.closePanel();
     }
@@ -612,6 +630,7 @@ public class MainActivity extends AppCompatActivity {
         admin.add(1, 104, 4, "สร้างโค้ดเครดิต / โปรโมชั่น");
         admin.add(1, 105, 5, "Connection Logs");
         admin.add(1, 106, 6, "ตั้งค่ารหัสผ่าน Admin");
+        admin.add(1, 107, 7, "รายงานผู้กระทำผิด");
         SubMenu sys = menu.addSubMenu("ระบบ");
         sys.add(2, 201, 1, "รีเฟรชข้อมูล");
         sys.add(2, 205, 2, "ออกจากระบบ (Logout)");
@@ -620,7 +639,6 @@ public class MainActivity extends AppCompatActivity {
             int id = item.getItemId();
             if (id == 100) {
                 closeAllFullScreenPanels();
-                highlightBottomNav(0);
                 refreshHomeStats();
             } else if (id == 101) openUsers();
             else if (id == 102) openTopups();
@@ -632,7 +650,6 @@ public class MainActivity extends AppCompatActivity {
                 if (adminPasswordManager != null) adminPasswordManager.showFullScreenPanel();
             } else if (id == 201) {
                 closeAllFullScreenPanels();
-                highlightBottomNav(0);
                 refreshHomeStats();
             } else if (id == 205) logoutToLoginScreen();
             if (drawerLayout != null) drawerLayout.closeDrawer(GravityCompat.START);
@@ -656,6 +673,7 @@ public class MainActivity extends AppCompatActivity {
         canvas.drawLine(left, size * 0.70f, right, size * 0.70f, paint);
         return new BitmapDrawable(getResources(), bitmap);
     }
+
 
     private void reviewTopupFromHome(String topupId, boolean approve, String adminNote) {
         try {
@@ -732,7 +750,21 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        autoRefreshHandler.removeCallbacks(autoRefreshRunnable);
+        autoRefreshHandler.postDelayed(autoRefreshRunnable, AUTO_REFRESH_MS);
+    }
+
+    @Override
+    protected void onPause() {
+        autoRefreshHandler.removeCallbacks(autoRefreshRunnable);
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
+        autoRefreshHandler.removeCallbacks(autoRefreshRunnable);
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
