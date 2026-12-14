@@ -85,7 +85,7 @@ public class MainActivity extends AppCompatActivity {
 
         Window window = getWindow();
         if (window != null) {
-            window.setStatusBarColor(Color.parseColor("#070B14"));
+            window.setStatusBarColor(Color.BLACK);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 View decor = window.getDecorView();
                 decor.setSystemUiVisibility(decor.getSystemUiVisibility() & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);

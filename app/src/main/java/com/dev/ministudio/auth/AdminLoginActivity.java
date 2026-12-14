@@ -2,6 +2,9 @@ package com.dev.ministudio.auth;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Build;
+import android.graphics.Color;
+import android.view.Window;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.Button;
@@ -38,6 +41,19 @@ public class AdminLoginActivity extends AppCompatActivity {
         }
 
         setContentView(R.layout.activity_admin_login);
+
+        // Keep the Android status bar (clock, signal and battery area) pure black
+        // with light system icons for clear contrast on the login screen.
+        Window window = getWindow();
+        if (window != null) {
+            window.setStatusBarColor(Color.BLACK);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                View decor = window.getDecorView();
+                decor.setSystemUiVisibility(
+                        decor.getSystemUiVisibility() & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                );
+            }
+        }
 
         authRepository = new AdminAuthRepository(
                 SupabaseAdminClient.SUPABASE_URL,
