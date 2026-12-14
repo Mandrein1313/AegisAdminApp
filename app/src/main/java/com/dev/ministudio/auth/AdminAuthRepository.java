@@ -20,6 +20,11 @@ public class AdminAuthRepository {
         void onError(String message);
     }
 
+    public interface SimpleCallback {
+        void onSuccess(String message);
+        void onError(String message);
+    }
+
     private final String supabaseUrl;
     private final String supabaseAnonKey;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -34,7 +39,6 @@ public class AdminAuthRepository {
     public void loginAdmin(String email, String password, AuthCallback callback) {
         executor.execute(() -> {
             try {
-                // ขั้นตอนที่ 1: ล็อกอินผ่าน Supabase Auth
                 URL authUrl = new URL(supabaseUrl + "/auth/v1/token?grant_type=password");
                 HttpURLConnection authConn = (HttpURLConnection) authUrl.openConnection();
                 authConn.setRequestMethod("POST");
@@ -73,7 +77,6 @@ public class AdminAuthRepository {
                     return;
                 }
 
-                // ขั้นตอนที่ 2: ตรวจสอบสิทธิ์ role = 'admin' ในตาราง public.profiles
                 URL profileUrl = new URL(supabaseUrl + "/rest/v1/profiles?id=eq." + userId + "&select=id,email,full_name,role,suspended");
                 HttpURLConnection profileConn = (HttpURLConnection) profileUrl.openConnection();
                 profileConn.setRequestMethod("GET");
@@ -118,6 +121,37 @@ public class AdminAuthRepository {
 
             } catch (Exception e) {
                 callback.onError("เกิดข้อผิดพลาดในการเชื่อมต่อ: " + e.getMessage());
+            }
+        });
+    }
+
+    public void sendPasswordReset(String email, SimpleCallback callback) {
+        executor.execute(() -> {
+            try {
+                URL recoverUrl = new URL(supabaseUrl + "/auth/v1/recover");
+                HttpURLConnection conn = (HttpURLConnection) recoverUrl.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("apikey", supabaseAnonKey);
+                conn.setRequestProperty("Content-Type", "application/json");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(15000);
+
+                JSONObject payload = new JSONObject();
+                payload.put("email", email.trim().toLowerCase());
+
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                }
+
+                int code = conn.getResponseCode();
+                if (code >= 200 && code < 300) {
+                    callback.onSuccess("ส่งลิงก์รีเซ็ตรหัสผ่านไปยังอีเมล " + email.trim().toLowerCase() + " แล้ว");
+                } else {
+                    callback.onError("ไม่สามารถส่งลิงก์รีเซ็ตรหัสผ่านได้ (HTTP " + code + ")");
+                }
+            } catch (Exception e) {
+                callback.onError("เกิดข้อผิดพลาดในการส่งลิงก์: " + e.getMessage());
             }
         });
     }

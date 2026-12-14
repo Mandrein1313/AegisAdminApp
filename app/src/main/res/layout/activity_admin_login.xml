@@ -1,140 +1,225 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true"
-    android:background="#060913">
+    android:background="#000000"
+    android:orientation="vertical">
 
+    <!-- แถบด้านบนสีดำสนิท -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
+        android:layout_height="52dp"
+        android:background="#000000"
         android:gravity="center_vertical"
-        android:padding="24dp">
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp">
 
-        <!-- ป้ายสถานะด้านบน -->
         <TextView
+            android:id="@+id/tvBackHome"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:text="ADMIN PORTAL"
-            android:textColor="#FBBF24"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.1"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="6dp"
-            android:background="@drawable/bg_badge_amber" />
-
-        <!-- หัวข้อ -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="16dp"
-            android:text="เข้าสู่ระบบผู้ดูแลระบบ"
-            android:textColor="#FFFFFF"
-            android:textSize="24sp"
+            android:text="&lt;  กลับหน้าหลัก"
+            android:textColor="#E2E8F0"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="6dp"
-            android:text="AegisVPN Console • เฉพาะบัญชีที่มีสิทธิ์ Admin"
-            android:textColor="#94A3B8"
-            android:textSize="13sp" />
-
-        <!-- กล่องแจ้งเตือน Error -->
-        <TextView
-            android:id="@+id/tvAlertError"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:padding="14dp"
-            android:textColor="#FCA5A5"
-            android:textSize="13sp"
-            android:background="@drawable/bg_alert_error"
-            android:visibility="gone" />
-
-        <!-- ช่องกรอก Email -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="อีเมลผู้ดูแลระบบ"
-            android:textColor="#CBD5E1"
-            android:textSize="13sp" />
-
-        <EditText
-            android:id="@+id/etAdminEmail"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="8dp"
-            android:paddingHorizontal="16dp"
-            android:hint="admin@example.com"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#64748B"
-            android:textSize="15sp"
-            android:inputType="textEmailAddress"
-            android:singleLine="true"
-            android:background="@drawable/bg_input_dark" />
-
-        <!-- ช่องกรอก Password -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="รหัสผ่าน"
-            android:textColor="#CBD5E1"
-            android:textSize="13sp" />
-
-        <com.google.android.material.textfield.TextInputLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            app:endIconMode="password_toggle"
-            app:endIconTint="#94A3B8"
-            app:hintEnabled="false"
-            app:boxBackgroundMode="none">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etAdminPassword"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:paddingHorizontal="16dp"
-                android:hint="••••••••"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#64748B"
-                android:textSize="15sp"
-                android:inputType="textPassword"
-                android:singleLine="true"
-                android:background="@drawable/bg_input_dark" />
-        </com.google.android.material.textfield.TextInputLayout>
-
-        <!-- ปุ่มเข้าสู่ระบบ -->
-        <Button
-            android:id="@+id/btnAdminLogin"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:layout_marginTop="24dp"
-            android:text="เข้าสู่ระบบ Admin"
-            android:textAllCaps="false"
-            android:textColor="#0B1121"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:backgroundTint="#F59E0B" />
-
-        <ProgressBar
-            android:id="@+id/pbLoginLoading"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="16dp"
-            android:indeterminateTint="#F59E0B"
-            android:visibility="gone" />
-
+            android:background="@drawable/bg_badge_amber"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="5dp"
+            android:text="● ADMIN PORTAL"
+            android:textColor="#FBBF24"
+            android:textSize="11sp"
+            android:textStyle="bold" />
     </LinearLayout>
-</ScrollView>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#000000"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp">
+
+            <!-- การ์ดหลักแบบภาพที่ 2 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_login_card"
+                android:orientation="vertical"
+                android:paddingHorizontal="20dp"
+                android:paddingVertical="24dp">
+
+                <!-- ไอคอนโล่ส้ม -->
+                <FrameLayout
+                    android:layout_width="56dp"
+                    android:layout_height="56dp"
+                    android:layout_gravity="center_horizontal"
+                    android:background="@drawable/bg_shield_orange">
+
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="Admin Shield"
+                        android:src="@android:drawable/ic_lock_lock"
+                        app:tint="#FFFFFF" />
+                </FrameLayout>
+
+                <!-- หัวข้อ -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="16dp"
+                    android:text="เข้าสู่ระบบผู้ดูแลระบบ"
+                    android:textColor="#FFFFFF"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:lineSpacingExtra="2dp"
+                    android:text="สำหรับเจ้าหน้าที่จัดการเซิร์ฟเวอร์ ออเดอร์ และระบบหลังบ้านเท่านั้น"
+                    android:textColor="#8A99B3"
+                    android:textSize="12sp" />
+
+                <!-- กล่องแจ้งเตือน Error -->
+                <TextView
+                    android:id="@+id/tvAlertError"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_alert_error"
+                    android:padding="12dp"
+                    android:textColor="#FCA5A5"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
+                <!-- ช่องกรอก Email -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:text="อีเมลผู้ดูแลระบบ (Admin Email Only)"
+                    android:textColor="#CBD5E1"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/etAdminEmail"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_input_focused_amber"
+                    android:hint="กรอกอีเมลแอดมินของคุณเท่านั้น"
+                    android:inputType="textEmailAddress"
+                    android:paddingHorizontal="14dp"
+                    android:singleLine="true"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#64748B"
+                    android:textSize="14sp" />
+
+                <!-- ช่องกรอก Password -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="รหัสผ่าน (Password)"
+                    android:textColor="#CBD5E1"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:boxBackgroundMode="none"
+                    app:endIconMode="password_toggle"
+                    app:endIconTint="#94A3B8"
+                    app:hintEnabled="false">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etAdminPassword"
+                        android:layout_width="match_parent"
+                        android:layout_height="50dp"
+                        android:background="@drawable/bg_input_unfocused_dark"
+                        android:hint="••••••••"
+                        android:inputType="textPassword"
+                        android:paddingHorizontal="14dp"
+                        android:singleLine="true"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#64748B"
+                        android:textSize="14sp" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <!-- ปุ่มเข้าสู่ระบบ -->
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnAdminLogin"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="20dp"
+                    android:background="@drawable/bg_btn_orange_gradient"
+                    android:stateListAnimator="@null"
+                    android:text="เข้าสู่ระบบผู้ดูแลระบบ"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <!-- ปุ่มส่งลิงก์รีเซ็ตรหัสผ่าน -->
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnResetPasswordLink"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_btn_secondary_dark"
+                    android:stateListAnimator="@null"
+                    android:text="ส่งลิงก์รีเซ็ตรหัสผ่านไปยังอีเมลผู้ดูแล"
+                    android:textAllCaps="false"
+                    android:textColor="#CBD5E1"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <ProgressBar
+                    android:id="@+id/pbLoginLoading"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="12dp"
+                    android:indeterminateTint="#F59E0B"
+                    android:visibility="gone" />
+
+                <!-- ข้อความหมายเหตุท้ายการ์ด -->
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center"
+                    android:lineSpacingExtra="2dp"
+                    android:text="เข้าสู่ระบบด้วยบัญชี Supabase Auth ที่ได้รับ role = admin เท่านั้น"
+                    android:textColor="#7A89A3"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>
