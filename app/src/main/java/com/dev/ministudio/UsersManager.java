@@ -370,20 +370,55 @@ public class UsersManager {
                     try {
                         double delta = Double.parseDouble(edtDelta.getText().toString().trim());
                         double nextCredits = Math.max(0.0, currentCredits + delta);
-                        updateProfileField(
-                                userId,
-                                resolvedCreditCol,
-                                nextCredits,
-                                "อัปเดตเครดิตเป็น ฿" + String.format(Locale.US, "%.2f", nextCredits) + " แล้ว",
-                                currentQuery,
-                                listContainer
-                        );
+                        adjustBalanceViaRpc(userId, nextCredits, currentQuery, listContainer);
                     } catch (Exception e) {
                         Toast.makeText(activity, "กรุณาระบุตัวเลขที่ถูกต้อง", Toast.LENGTH_SHORT).show();
                     }
                 })
                 .setNegativeButton("ยกเลิก", null)
                 .show();
+    }
+
+
+    private void adjustBalanceViaRpc(String userId, double newBalance, String currentQuery, LinearLayout listContainer) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("p_user_id", userId);
+            body.put("p_new_balance", newBalance);
+            body.put("p_note", "แอดมินปรับยอดจากแอป");
+            SupabaseAdminClient.requestAsync(
+                    webView,
+                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/rpc/admin_adjust_balance",
+                    "POST",
+                    body,
+                    null,
+                    (status, resp, err) -> activity.runOnUiThread(() -> {
+                        if (err != null) {
+                            Toast.makeText(activity, "ผิดพลาด: " + err.getMessage(), Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        if (status < 200 || status >= 300) {
+                            Toast.makeText(activity, "HTTP " + status + ": " + SupabaseAdminClient.shortError(resp), Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        try {
+                            JSONObject r = new JSONObject(resp);
+                            if (!r.optBoolean("ok", false)) {
+                                Toast.makeText(activity, r.optString("message", "ไม่สำเร็จ"), Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            double nb = r.optDouble("new_balance", newBalance);
+                            Toast.makeText(activity, "อัปเดตเครดิตเป็น ฿" + String.format(java.util.Locale.US, "%.2f", nb) + " แล้ว", Toast.LENGTH_SHORT).show();
+                            loadUsers(currentQuery, listContainer);
+                        } catch (Exception e) {
+                            Toast.makeText(activity, "อัปเดตแล้ว", Toast.LENGTH_SHORT).show();
+                            loadUsers(currentQuery, listContainer);
+                        }
+                    })
+            );
+        } catch (Exception e) {
+            Toast.makeText(activity, "ผิดพลาด: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void toggleBan(String userId, String email, boolean nextBanned, String currentQuery, LinearLayout listContainer) {
