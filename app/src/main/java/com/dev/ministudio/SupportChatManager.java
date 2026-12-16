@@ -973,4 +973,54 @@ public class SupportChatManager {
     }
 
 
+
+    private void confirmDeleteThread(long threadId, String label, LinearLayout container) {
+        new android.app.AlertDialog.Builder(activity)
+                .setTitle("ลบห้องแชท")
+                .setMessage("ลบห้องของ " + (label == null ? "" : label) + " ออกจากรายชื่อหรือไม่?\nข้อความทั้งหมดในห้องจะถูกลบ")
+                .setPositiveButton("ลบห้อง", (d, w) -> deleteSupportThread(threadId, container))
+                .setNegativeButton("ยกเลิก", null)
+                .show();
+    }
+
+    private void deleteSupportThread(long threadId, LinearLayout container) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("p_thread_id", threadId);
+            SupabaseAdminClient.requestAsync(
+                    webView,
+                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/rpc/admin_delete_support_thread",
+                    "POST",
+                    body,
+                    null,
+                    (status, resp, err) -> activity.runOnUiThread(() -> {
+                        if (err != null || status < 200 || status >= 300) {
+                            Toast.makeText(activity, "ลบห้องไม่สำเร็จ: " +
+                                    (err != null ? err.getMessage() : SupabaseAdminClient.shortError(resp)),
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        try {
+                            JSONObject r = new JSONObject(resp);
+                            if (!r.optBoolean("ok", false)) {
+                                Toast.makeText(activity, r.optString("message", "ไม่สำเร็จ"), Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                        } catch (Exception ignored) {
+                        }
+                        Toast.makeText(activity, "ลบห้องแล้ว", Toast.LENGTH_SHORT).show();
+                        if (selectedThreadId == threadId) {
+                            selectedThreadId = -1;
+                            selectedLabel = "";
+                            showListPane();
+                        }
+                        messagesByThread.remove(threadId);
+                        loadThreads(container);
+                    })
+            );
+        } catch (Exception e) {
+            Toast.makeText(activity, e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
 }
