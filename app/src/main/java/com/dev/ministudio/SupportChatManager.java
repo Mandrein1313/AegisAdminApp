@@ -44,6 +44,8 @@ public class SupportChatManager {
     private String selectedLabel = "";
     private LinearLayout activeListContainer = null;
     private EditText activeReplyInput = null;
+    private String pendingImageDataUrl = null;
+    public static final int REQ_PICK_SUPPORT_IMAGE = 9911;
 
     private final Map<String, String> emailByUserId = new HashMap<>();
     private JSONArray latestThreads = new JSONArray();
@@ -79,31 +81,77 @@ public class SupportChatManager {
 
         Button btnBack = view.findViewById(R.id.btnCloseSupportPanel);
         Button btnRefresh = view.findViewById(R.id.btnRefreshSupportRooms);
+        Button btnBackList = view.findViewById(R.id.btnBackToSupportList);
+        Button btnRefreshChat = view.findViewById(R.id.btnRefreshSupportChat);
         LinearLayout listContainer = view.findViewById(R.id.supportRoomsListContainer);
+        LinearLayout chatMessages = view.findViewById(R.id.supportChatMessagesContainer);
         EditText edtQuickReply = view.findViewById(R.id.edtSupportQuickReply);
         Button btnSendQuick = view.findViewById(R.id.btnSendSupportQuickReply);
+        Button btnAttach = view.findViewById(R.id.btnAttachSupportImage);
 
         activeListContainer = listContainer;
         activeReplyInput = edtQuickReply;
+        pendingImageDataUrl = null;
+        selectedThreadId = -1;
+        selectedLabel = "";
+        showListPane();
 
         if (btnBack != null) btnBack.setOnClickListener(v -> closePanel());
         if (btnRefresh != null) btnRefresh.setOnClickListener(v -> loadThreads(listContainer));
+        if (btnBackList != null) btnBackList.setOnClickListener(v -> {
+            selectedThreadId = -1;
+            selectedLabel = "";
+            showListPane();
+            loadThreads(listContainer);
+        });
+        if (btnRefreshChat != null) btnRefreshChat.setOnClickListener(v -> {
+            if (selectedThreadId > 0) loadMessagesThenRender(listContainer);
+        });
+        if (btnAttach != null) {
+            btnAttach.setOnClickListener(v -> {
+                if (selectedThreadId <= 0) {
+                    Toast.makeText(activity, "เปิดห้องแชทก่อน", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                pickSupportImage();
+            });
+        }
         if (btnSendQuick != null) {
             btnSendQuick.setOnClickListener(v -> {
-                String text = edtQuickReply != null ? edtQuickReply.getText().toString().trim() : "";
-                if (text.isEmpty()) {
-                    Toast.makeText(activity, "กรุณาพิมพ์ข้อความตอบกลับลูกค้า", Toast.LENGTH_SHORT).show();
-                    return;
-                }
                 if (selectedThreadId <= 0) {
-                    Toast.makeText(activity, "เลือกห้องแชตก่อนส่งข้อความ", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(activity, "เปิดห้องแชทก่อน", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                sendReply(selectedThreadId, text, edtQuickReply, listContainer);
+                String text = edtQuickReply != null && edtQuickReply.getText() != null
+                        ? edtQuickReply.getText().toString().trim() : "";
+                String img = pendingImageDataUrl;
+                if (text.isEmpty() && (img == null || img.isEmpty())) {
+                    Toast.makeText(activity, "พิมพ์ข้อความหรือแนบรูปก่อนส่ง", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                sendReply(selectedThreadId, text, img, edtQuickReply, listContainer);
             });
         }
 
         loadThreads(listContainer);
+    }
+
+    private void showListPane() {
+        if (panelView == null) return;
+        View list = panelView.findViewById(R.id.supportListPane);
+        View chat = panelView.findViewById(R.id.supportChatPane);
+        if (list != null) list.setVisibility(View.VISIBLE);
+        if (chat != null) chat.setVisibility(View.GONE);
+    }
+
+    private void showChatPane(String title) {
+        if (panelView == null) return;
+        View list = panelView.findViewById(R.id.supportListPane);
+        View chat = panelView.findViewById(R.id.supportChatPane);
+        if (list != null) list.setVisibility(View.GONE);
+        if (chat != null) chat.setVisibility(View.VISIBLE);
+        TextView tv = panelView.findViewById(R.id.tvSupportChatTitle);
+        if (tv != null) tv.setText(title == null || title.isEmpty() ? "ห้องแชท" : title);
     }
 
     public void showManagerDialog() {
@@ -205,126 +253,140 @@ public class SupportChatManager {
     }
 
     private void renderAll(LinearLayout container) {
+        if (container == null) return;
+        // ถ้าอยู่ในโหมดห้องแชท → วาดข้อความใน chat pane
+        if (selectedThreadId > 0 && panelView != null) {
+            View chatPane = panelView.findViewById(R.id.supportChatPane);
+            if (chatPane != null && chatPane.getVisibility() == View.VISIBLE) {
+                LinearLayout msgBox = panelView.findViewById(R.id.supportChatMessagesContainer);
+                if (msgBox != null) {
+                    try {
+                        renderSelectedConversation(msgBox);
+                    } catch (Exception e) {
+                        msgBox.removeAllViews();
+                        addInfoText(msgBox, "แสดงแชทไม่ได้: " + e.getMessage(), "#FCA5A5");
+                    }
+                }
+                return;
+            }
+        }
+
         container.removeAllViews();
-        try {
-            // ===== 1) บทสนทนาของห้องที่เลือก (ด้านบน) =====
-            renderSelectedConversation(container);
+        if (latestThreads == null || latestThreads.length() == 0) {
+            addInfoText(container, "ยังไม่มีห้องแชทจากลูกค้า", "#94A3B8");
+            return;
+        }
 
-            // ===== 2) รายชื่อห้อง (ด้านล่าง กระชับ) =====
-            addSectionLabel(container, "รายชื่อห้อง (" + latestThreads.length() + ") — แตะเพื่อเปลี่ยนห้อง", 16);
+        addSectionLabel(container, "รายชื่อลูกค้า (" + latestThreads.length() + ")", 4);
 
-            for (int i = 0; i < latestThreads.length(); i++) {
+        for (int i = 0; i < latestThreads.length(); i++) {
+            try {
                 JSONObject thread = latestThreads.getJSONObject(i);
                 long threadId = thread.optLong("id", -1);
-                String userId = thread.optString("user_id", "");
-                String email = emailByUserId.getOrDefault(userId, userId.isEmpty() ? ("#" + threadId) : userId);
-                String status = thread.optString("status", "open");
-                String preview = thread.optString("last_message_preview", "");
-                String lastAt = formatTime(thread.optString("last_message_at", ""));
-                int adminUnread = thread.optInt("admin_unread", 0);
-                boolean isSelected = threadId == selectedThreadId;
+                if (threadId <= 0) continue;
 
-                if (isSelected) selectedLabel = email;
+                String userId = thread.optString("user_id", "");
+                String email = emailByUserId.containsKey(userId) ? emailByUserId.get(userId) : userId;
+                if (email == null || email.isEmpty()) email = "ลูกค้า #" + threadId;
+                String preview = thread.optString("last_message_preview", "");
+                if (preview == null || preview.isEmpty()) preview = "แตะเพื่อเปิดแชท";
+                String lastAt = formatTime(thread.optString("last_message_at", ""));
+                String status = thread.optString("status", "open");
 
                 LinearLayout card = new LinearLayout(activity);
-                card.setOrientation(LinearLayout.VERTICAL);
-                int p = dp(10);
-                card.setPadding(p, p, p, p);
-                card.setBackground(createCardBg(
-                        isSelected ? "#1E3A5F" : "#0F172A",
-                        isSelected ? "#3B82F6" : "#1E293B",
-                        8f
-                ));
+                card.setOrientation(LinearLayout.HORIZONTAL);
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                int pad = dp(12);
+                card.setPadding(pad, pad, pad, pad);
+                card.setBackground(createCardBg("#111827", "#1E293B", 14f));
                 LinearLayout.LayoutParams lpCard = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 lpCard.bottomMargin = dp(8);
                 card.setLayoutParams(lpCard);
 
-                LinearLayout topRow = new LinearLayout(activity);
-                topRow.setOrientation(LinearLayout.HORIZONTAL);
-                topRow.setGravity(Gravity.CENTER_VERTICAL);
+                // avatar circle
+                TextView av = new TextView(activity);
+                String initial = email.length() > 0 ? email.substring(0, 1).toUpperCase() : "?";
+                av.setText(initial);
+                av.setGravity(Gravity.CENTER);
+                av.setTextColor(Color.WHITE);
+                av.setTextSize(16f);
+                av.setTypeface(av.getTypeface(), Typeface.BOLD);
+                GradientDrawable avBg = new GradientDrawable();
+                avBg.setShape(GradientDrawable.OVAL);
+                avBg.setColor(Color.parseColor("#2563EB"));
+                av.setBackground(avBg);
+                LinearLayout.LayoutParams lpAv = new LinearLayout.LayoutParams(dp(44), dp(44));
+                lpAv.rightMargin = dp(12);
+                av.setLayoutParams(lpAv);
+                card.addView(av);
+
+                LinearLayout mid = new LinearLayout(activity);
+                mid.setOrientation(LinearLayout.VERTICAL);
+                mid.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
                 TextView tvTitle = new TextView(activity);
                 tvTitle.setText(email);
-                tvTitle.setTextSize(13f);
-                tvTitle.setTypeface(tvTitle.getTypeface(), Typeface.BOLD);
                 tvTitle.setTextColor(Color.WHITE);
-                LinearLayout.LayoutParams lpTitle = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-                tvTitle.setLayoutParams(lpTitle);
-                topRow.addView(tvTitle);
-
-                if (adminUnread > 0) {
-                    TextView badge = new TextView(activity);
-                    badge.setText(String.valueOf(adminUnread));
-                    badge.setTextSize(11f);
-                    badge.setTypeface(badge.getTypeface(), Typeface.BOLD);
-                    badge.setTextColor(Color.WHITE);
-                    int bp = dp(6);
-                    badge.setPadding(bp, dp(2), bp, dp(2));
-                    badge.setBackground(createCardBg("#DC2626", "#DC2626", 10f));
-                    LinearLayout.LayoutParams lpBadge = new LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                    lpBadge.rightMargin = dp(6);
-                    badge.setLayoutParams(lpBadge);
-                    topRow.addView(badge);
-                }
-
-                TextView tvStatus = new TextView(activity);
-                tvStatus.setText(status);
-                tvStatus.setTextSize(11f);
-                tvStatus.setTextColor(Color.parseColor(
-                        "closed".equalsIgnoreCase(status) ? "#64748B" : "#34D399"));
-                topRow.addView(tvStatus);
-                card.addView(topRow);
-
-                LinearLayout bottomRow = new LinearLayout(activity);
-                bottomRow.setOrientation(LinearLayout.HORIZONTAL);
-                bottomRow.setGravity(Gravity.CENTER_VERTICAL);
-                LinearLayout.LayoutParams lpBottom = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                lpBottom.topMargin = dp(3);
-                bottomRow.setLayoutParams(lpBottom);
+                tvTitle.setTextSize(14f);
+                tvTitle.setTypeface(tvTitle.getTypeface(), Typeface.BOLD);
+                mid.addView(tvTitle);
 
                 TextView tvPrev = new TextView(activity);
                 tvPrev.setText(truncate(preview, 48));
-                tvPrev.setTextSize(12f);
                 tvPrev.setTextColor(Color.parseColor("#94A3B8"));
-                LinearLayout.LayoutParams lpPrev = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-                tvPrev.setLayoutParams(lpPrev);
-                bottomRow.addView(tvPrev);
+                tvPrev.setTextSize(12f);
+                mid.addView(tvPrev);
+
+                card.addView(mid);
+
+                LinearLayout right = new LinearLayout(activity);
+                right.setOrientation(LinearLayout.VERTICAL);
+                right.setGravity(Gravity.END);
 
                 if (!lastAt.isEmpty()) {
                     TextView tvTime = new TextView(activity);
                     tvTime.setText(lastAt);
-                    tvTime.setTextSize(11f);
+                    tvTime.setTextSize(10f);
                     tvTime.setTextColor(Color.parseColor("#64748B"));
-                    bottomRow.addView(tvTime);
+                    right.addView(tvTime);
                 }
-                card.addView(bottomRow);
+                TextView tvSt = new TextView(activity);
+                tvSt.setText(status);
+                tvSt.setTextSize(10f);
+                tvSt.setTextColor(Color.parseColor("#34D399"));
+                right.addView(tvSt);
+                card.addView(right);
 
                 final long tid = threadId;
                 final String label = email;
                 card.setOnClickListener(v -> {
                     selectedThreadId = tid;
                     selectedLabel = label;
-                    if (activeReplyInput != null) {
-                        activeReplyInput.setHint("ตอบ " + label + "...");
-                    }
+                    showChatPane(label);
+                    messagesByThread.remove(tid);
                     loadMessagesThenRender(container);
                 });
 
-                container.addView(card);
-            }
+                TextView btnDelRoom = new TextView(activity);
+                btnDelRoom.setText("ลบห้อง");
+                btnDelRoom.setTextSize(11f);
+                btnDelRoom.setTextColor(Color.parseColor("#FCA5A5"));
+                LinearLayout.LayoutParams lpDel = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                lpDel.topMargin = dp(4);
+                btnDelRoom.setLayoutParams(lpDel);
+                btnDelRoom.setOnClickListener(v -> confirmDeleteThread(tid, label, container));
+                right.addView(btnDelRoom);
 
-            if (activeReplyInput != null && !selectedLabel.isEmpty()) {
-                activeReplyInput.setHint("ตอบ " + selectedLabel + "...");
+                container.addView(card);
+            } catch (Exception ignored) {
             }
-        } catch (Exception e) {
-            addInfoText(container, "แสดงไม่สำเร็จ: " + e.getMessage(), "#FCA5A5");
         }
     }
 
     private void renderSelectedConversation(LinearLayout container) throws Exception {
+        container.removeAllViews();
         // หา thread ที่เลือก
         JSONObject selected = null;
         for (int i = 0; i < latestThreads.length(); i++) {
@@ -490,8 +552,8 @@ public class SupportChatManager {
                 bubble.addView(tvBody);
             }
 
-            // ปุ่มแก้ไข/ลบ — แอดมินทำได้ทุกข้อความในห้อง
-            if (msgId > 0) {
+            // แก้ไข/ลบ ได้เฉพาะข้อความของแอดมินเท่านั้น (ข้อความลูกค้าแตะไม่ได้)
+            if (msgId > 0 && isAdmin) {
                 LinearLayout act = new LinearLayout(activity);
                 act.setOrientation(LinearLayout.HORIZONTAL);
                 LinearLayout.LayoutParams lpAct = new LinearLayout.LayoutParams(
@@ -552,12 +614,20 @@ public class SupportChatManager {
         container.addView(chatBox);
     }
 
-    private void sendReply(long threadId, String message, EditText inputField, LinearLayout container) {
+    private void sendReply(long threadId, String message, String imageUrl, EditText inputField, LinearLayout container) {
         try {
             JSONObject body = new JSONObject();
             body.put("p_thread_id", threadId);
-            body.put("p_body", message);
-            body.put("p_image_url", JSONObject.NULL);
+            String msg = message == null ? "" : message.trim();
+            if (msg.isEmpty() && imageUrl != null && !imageUrl.isEmpty()) {
+                msg = "[รูปภาพ]";
+            }
+            body.put("p_body", msg);
+            if (imageUrl != null && !imageUrl.isEmpty()) {
+                body.put("p_image_url", imageUrl);
+            } else {
+                body.put("p_image_url", JSONObject.NULL);
+            }
 
             SupabaseAdminClient.requestAsync(
                     webView,
@@ -813,6 +883,93 @@ public class SupportChatManager {
         } catch (Exception e) {
             Toast.makeText(activity, e.getMessage(), Toast.LENGTH_SHORT).show();
         }
+    }
+
+
+
+    private void pickSupportImage() {
+        try {
+            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
+            intent.setType("image/*");
+            intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+            activity.startActivityForResult(
+                    android.content.Intent.createChooser(intent, "เลือกรูปส่งลูกค้า"),
+                    REQ_PICK_SUPPORT_IMAGE);
+        } catch (Exception e) {
+            Toast.makeText(activity, "เปิดแกลเลอรีไม่ได้: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    public void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        if (requestCode != REQ_PICK_SUPPORT_IMAGE) return;
+        if (resultCode != android.app.Activity.RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        final android.net.Uri uri = data.getData();
+        Toast.makeText(activity, "กำลังเตรียมรูป...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                String dataUrl = compressUriToJpegDataUrl(uri, 1280, 0.72f);
+                if (dataUrl == null || dataUrl.isEmpty()) {
+                    activity.runOnUiThread(() -> Toast.makeText(activity, "อ่านรูปไม่สำเร็จ", Toast.LENGTH_LONG).show());
+                    return;
+                }
+                if (dataUrl.length() > 900000) {
+                    dataUrl = compressUriToJpegDataUrl(uri, 960, 0.55f);
+                }
+                if (dataUrl == null || dataUrl.length() > 1200000) {
+                    activity.runOnUiThread(() -> Toast.makeText(activity, "รูปใหญ่เกินไป กรุณาเลือกรูปที่เล็กกว่า", Toast.LENGTH_LONG).show());
+                    return;
+                }
+                final String finalUrl = dataUrl;
+                activity.runOnUiThread(() -> {
+                    pendingImageDataUrl = finalUrl;
+                    Toast.makeText(activity, "แนบรูปแล้ว กดส่งได้เลย (หรือพิมพ์ข้อความประกอบ)", Toast.LENGTH_LONG).show();
+                    if (panelView != null) {
+                        Button btnAttach = panelView.findViewById(R.id.btnAttachSupportImage);
+                        if (btnAttach != null) btnAttach.setText("✓รูป");
+                    }
+                });
+            } catch (Exception e) {
+                activity.runOnUiThread(() ->
+                        Toast.makeText(activity, "เตรียมรูปไม่สำเร็จ: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private String compressUriToJpegDataUrl(android.net.Uri uri, int maxSide, float quality) throws Exception {
+        java.io.InputStream in = activity.getContentResolver().openInputStream(uri);
+        if (in == null) return null;
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeStream(in, null, bounds);
+        in.close();
+
+        int w = Math.max(1, bounds.outWidth);
+        int h = Math.max(1, bounds.outHeight);
+        int sample = 1;
+        while (Math.max(w / sample, h / sample) > maxSide * 2) sample *= 2;
+
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        in = activity.getContentResolver().openInputStream(uri);
+        Bitmap src = BitmapFactory.decodeStream(in, null, opts);
+        if (in != null) in.close();
+        if (src == null) return null;
+
+        int sw = src.getWidth();
+        int sh = src.getHeight();
+        float scale = Math.min(1f, maxSide / (float) Math.max(sw, sh));
+        int nw = Math.max(1, Math.round(sw * scale));
+        int nh = Math.max(1, Math.round(sh * scale));
+        Bitmap scaled = (nw == sw && nh == sh) ? src : Bitmap.createScaledBitmap(src, nw, nh, true);
+        if (scaled != src) src.recycle();
+
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        scaled.compress(Bitmap.CompressFormat.JPEG, Math.round(quality * 100), bos);
+        scaled.recycle();
+        String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+        return "data:image/jpeg;base64," + b64;
     }
 
 
