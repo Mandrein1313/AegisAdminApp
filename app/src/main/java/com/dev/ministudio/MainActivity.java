@@ -31,6 +31,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.GravityCompat;
@@ -67,6 +69,7 @@ public class MainActivity extends AppCompatActivity {
     private UsersManager usersManager;
     private TopupsManager topupsManager;
     private SupportChatManager supportChatManager;
+    private ActivityResultLauncher<String> supportImagePicker;
     private PromoCodesManager promoCodesManager;
     private ConnectionLogsManager connectionLogsManager;
     private AdminPasswordManager adminPasswordManager;
@@ -144,6 +147,14 @@ public class MainActivity extends AppCompatActivity {
         usersManager = new UsersManager(this, webView);
         topupsManager = new TopupsManager(this, webView);
         supportChatManager = new SupportChatManager(this, webView);
+        supportImagePicker = registerForActivityResult(
+                new ActivityResultContracts.GetContent(),
+                uri -> {
+                    if (supportChatManager != null) {
+                        supportChatManager.handlePickedImageUri(uri);
+                    }
+                }
+        );
         promoCodesManager = new PromoCodesManager(this, webView);
         connectionLogsManager = new ConnectionLogsManager(this, webView);
         adminPasswordManager = new AdminPasswordManager(this, webView);
@@ -299,7 +310,10 @@ public class MainActivity extends AppCompatActivity {
         });
         getCount("/rest/v1/support_threads?admin_unread=gt.0&select=id&limit=100", n -> {
             if (tvStatChat != null) tvStatChat.setText(n >= 0 ? String.valueOf(n) : "—");
+            updateChatNavBadge(n);
         });
+        // รวมจำนวนข้อความค้างอ่าน (ไม่ใช่แค่จำนวนห้อง)
+        sumAdminUnread(total -> updateChatNavBadgeCount(total));
 
         // จำนวนรอตรวจ
         getCount("/rest/v1/topup_requests?status=eq.pending&select=id&limit=100", n -> {
@@ -768,4 +782,26 @@ public class MainActivity extends AppCompatActivity {
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
+
+
+    public void launchSupportImagePicker() {
+        try {
+            if (supportImagePicker != null) {
+                supportImagePicker.launch("image/*");
+            } else {
+                Toast.makeText(this, "ตัวเลือกรูปยังไม่พร้อม", Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "เปิดแกลเลอรีไม่ได้: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (supportChatManager != null) {
+            supportChatManager.onActivityResult(requestCode, resultCode, data);
+        }
+    }
+
 }

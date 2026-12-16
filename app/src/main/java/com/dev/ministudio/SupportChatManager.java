@@ -11,6 +11,7 @@ import android.view.ViewGroup;
 import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -292,6 +293,7 @@ public class SupportChatManager {
                 if (preview == null || preview.isEmpty()) preview = "แตะเพื่อเปิดแชท";
                 String lastAt = formatTime(thread.optString("last_message_at", ""));
                 String status = thread.optString("status", "open");
+                int adminUnread = thread.optInt("admin_unread", 0);
 
                 LinearLayout card = new LinearLayout(activity);
                 card.setOrientation(LinearLayout.HORIZONTAL);
@@ -319,7 +321,29 @@ public class SupportChatManager {
                 LinearLayout.LayoutParams lpAv = new LinearLayout.LayoutParams(dp(44), dp(44));
                 lpAv.rightMargin = dp(12);
                 av.setLayoutParams(lpAv);
-                card.addView(av);
+                // จุดแดง unread
+                if (adminUnread > 0) {
+                    FrameLayout avWrap = new FrameLayout(activity);
+                    avWrap.setLayoutParams(lpAv);
+                    av.setLayoutParams(new FrameLayout.LayoutParams(dp(44), dp(44)));
+                    avWrap.addView(av);
+                    TextView dot = new TextView(activity);
+                    dot.setText(adminUnread > 99 ? "99+" : String.valueOf(adminUnread));
+                    dot.setTextSize(9f);
+                    dot.setTextColor(Color.WHITE);
+                    dot.setGravity(Gravity.CENTER);
+                    GradientDrawable red = new GradientDrawable();
+                    red.setShape(GradientDrawable.OVAL);
+                    red.setColor(Color.parseColor("#EF4444"));
+                    dot.setBackground(red);
+                    FrameLayout.LayoutParams lpDot = new FrameLayout.LayoutParams(dp(18), dp(18));
+                    lpDot.gravity = Gravity.TOP | Gravity.END;
+                    dot.setLayoutParams(lpDot);
+                    avWrap.addView(dot);
+                    card.addView(avWrap);
+                } else {
+                    card.addView(av);
+                }
 
                 LinearLayout mid = new LinearLayout(activity);
                 mid.setOrientation(LinearLayout.VERTICAL);
@@ -334,8 +358,9 @@ public class SupportChatManager {
 
                 TextView tvPrev = new TextView(activity);
                 tvPrev.setText(truncate(preview, 48));
-                tvPrev.setTextColor(Color.parseColor("#94A3B8"));
+                tvPrev.setTextColor(adminUnread > 0 ? Color.parseColor("#F8FAFC") : Color.parseColor("#94A3B8"));
                 tvPrev.setTextSize(12f);
+                if (adminUnread > 0) tvPrev.setTypeface(tvPrev.getTypeface(), Typeface.BOLD);
                 mid.addView(tvPrev);
 
                 card.addView(mid);
@@ -657,8 +682,17 @@ public class SupportChatManager {
                         } catch (Exception ignored) {
                         }
                         if (inputField != null) inputField.setText("");
+                        pendingImageDataUrl = null;
+                        if (panelView != null) {
+                            Button btnAttach = panelView.findViewById(R.id.btnAttachSupportImage);
+                            if (btnAttach != null) btnAttach.setText("📷");
+                            android.widget.EditText edt = panelView.findViewById(R.id.edtSupportQuickReply);
+                            if (edt != null) edt.setHint("พิมพ์ข้อความ...");
+                        }
                         Toast.makeText(activity, "ส่งแล้ว", Toast.LENGTH_SHORT).show();
-                        loadThreads(container);
+                        // อยู่ห้องเดิม รีเฟรชข้อความ
+                        messagesByThread.remove(threadId);
+                        loadMessagesThenRender(container);
                     })
             );
         } catch (Exception e) {
@@ -889,9 +923,15 @@ public class SupportChatManager {
 
     private void pickSupportImage() {
         try {
+            // เรียกผ่าน MainActivity launcher (Android ใหม่รองรับดีกว่า startActivityForResult)
+            if (activity instanceof MainActivity) {
+                ((MainActivity) activity).launchSupportImagePicker();
+                return;
+            }
             android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
             intent.setType("image/*");
             intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+            intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
             activity.startActivityForResult(
                     android.content.Intent.createChooser(intent, "เลือกรูปส่งลูกค้า"),
                     REQ_PICK_SUPPORT_IMAGE);
@@ -903,31 +943,54 @@ public class SupportChatManager {
     public void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
         if (requestCode != REQ_PICK_SUPPORT_IMAGE) return;
         if (resultCode != android.app.Activity.RESULT_OK || data == null || data.getData() == null) {
+            Toast.makeText(activity, "ไม่ได้เลือกรูป", Toast.LENGTH_SHORT).show();
             return;
         }
-        final android.net.Uri uri = data.getData();
+        handlePickedImageUri(data.getData());
+    }
+
+    /** เรียกจาก MainActivity หลังเลือกรูปสำเร็จ */
+    public void handlePickedImageUri(android.net.Uri uri) {
+        if (uri == null) {
+            Toast.makeText(activity, "ไม่ได้เลือกรูป", Toast.LENGTH_SHORT).show();
+            return;
+        }
         Toast.makeText(activity, "กำลังเตรียมรูป...", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
-                String dataUrl = compressUriToJpegDataUrl(uri, 1280, 0.72f);
+                try {
+                    activity.getContentResolver().takePersistableUriPermission(
+                            uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception ignored) {
+                }
+                String dataUrl = compressUriToJpegDataUrl(uri, 1024, 0.70f);
+                if (dataUrl == null || dataUrl.isEmpty()) {
+                    dataUrl = compressUriToJpegDataUrl(uri, 800, 0.55f);
+                }
                 if (dataUrl == null || dataUrl.isEmpty()) {
                     activity.runOnUiThread(() -> Toast.makeText(activity, "อ่านรูปไม่สำเร็จ", Toast.LENGTH_LONG).show());
                     return;
                 }
-                if (dataUrl.length() > 900000) {
-                    dataUrl = compressUriToJpegDataUrl(uri, 960, 0.55f);
+                // จำกัดขนาด payload ~700KB base64
+                if (dataUrl.length() > 700000) {
+                    dataUrl = compressUriToJpegDataUrl(uri, 640, 0.45f);
                 }
-                if (dataUrl == null || dataUrl.length() > 1200000) {
+                if (dataUrl == null || dataUrl.length() > 900000) {
                     activity.runOnUiThread(() -> Toast.makeText(activity, "รูปใหญ่เกินไป กรุณาเลือกรูปที่เล็กกว่า", Toast.LENGTH_LONG).show());
                     return;
                 }
                 final String finalUrl = dataUrl;
                 activity.runOnUiThread(() -> {
                     pendingImageDataUrl = finalUrl;
-                    Toast.makeText(activity, "แนบรูปแล้ว กดส่งได้เลย (หรือพิมพ์ข้อความประกอบ)", Toast.LENGTH_LONG).show();
+                    Toast.makeText(activity, "✓ แนบรูปแล้ว กดส่งได้เลย", Toast.LENGTH_LONG).show();
                     if (panelView != null) {
                         Button btnAttach = panelView.findViewById(R.id.btnAttachSupportImage);
                         if (btnAttach != null) btnAttach.setText("✓รูป");
+                        android.widget.EditText edt = panelView.findViewById(R.id.edtSupportQuickReply);
+                        if (edt != null) {
+                            String hint = edt.getHint() != null ? edt.getHint().toString() : "";
+                            edt.setHint("มีรูปแนบแล้ว — กดส่ง หรือพิมพ์ข้อความประกอบ");
+                        }
                     }
                 });
             } catch (Exception e) {
