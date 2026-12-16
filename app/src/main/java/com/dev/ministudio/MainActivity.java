@@ -784,6 +784,62 @@ public class MainActivity extends AppCompatActivity {
     }
 
 
+
+    private void updateChatNavBadge(int roomCount) {
+        TextView badge = findViewById(R.id.navChatBadge);
+        if (badge == null) return;
+        if (roomCount <= 0) {
+            badge.setVisibility(View.GONE);
+            return;
+        }
+        badge.setVisibility(View.VISIBLE);
+        badge.setText(roomCount > 99 ? "99+" : String.valueOf(roomCount));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(Color.parseColor("#EF4444"));
+        badge.setBackground(bg);
+    }
+
+    private void updateChatNavBadgeCount(int unreadMessages) {
+        TextView badge = findViewById(R.id.navChatBadge);
+        if (badge == null) return;
+        if (unreadMessages <= 0) {
+            badge.setVisibility(View.GONE);
+            return;
+        }
+        badge.setVisibility(View.VISIBLE);
+        badge.setText(unreadMessages > 99 ? "99+" : String.valueOf(unreadMessages));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(Color.parseColor("#EF4444"));
+        badge.setBackground(bg);
+    }
+
+    private void sumAdminUnread(java.util.function.IntConsumer cb) {
+        if (webView == null) {
+            if (cb != null) cb.accept(0);
+            return;
+        }
+        SupabaseAdminClient.requestAsync(
+                webView,
+                SupabaseAdminClient.SUPABASE_URL + "/rest/v1/support_threads?select=admin_unread&admin_unread=gt.0&limit=100",
+                "GET", null, null,
+                (status, resp, err) -> runOnUiThread(() -> {
+                    int sum = 0;
+                    if (err == null && status >= 200 && status < 300 && resp != null) {
+                        try {
+                            JSONArray arr = new JSONArray(resp);
+                            for (int i = 0; i < arr.length(); i++) {
+                                sum += arr.getJSONObject(i).optInt("admin_unread", 0);
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    if (cb != null) cb.accept(sum);
+                })
+        );
+    }
+
     public void launchSupportImagePicker() {
         try {
             if (supportImagePicker != null) {
