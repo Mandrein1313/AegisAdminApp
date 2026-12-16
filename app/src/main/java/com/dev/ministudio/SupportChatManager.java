@@ -685,7 +685,7 @@ public class SupportChatManager {
                         pendingImageDataUrl = null;
                         if (panelView != null) {
                             Button btnAttach = panelView.findViewById(R.id.btnAttachSupportImage);
-                            if (btnAttach != null) btnAttach.setText("📷");
+                            if (btnAttach != null) btnAttach.setText("＋รูป");
                             android.widget.EditText edt = panelView.findViewById(R.id.edtSupportQuickReply);
                             if (edt != null) edt.setHint("พิมพ์ข้อความ...");
                         }
@@ -985,7 +985,7 @@ public class SupportChatManager {
                     Toast.makeText(activity, "✓ แนบรูปแล้ว กดส่งได้เลย", Toast.LENGTH_LONG).show();
                     if (panelView != null) {
                         Button btnAttach = panelView.findViewById(R.id.btnAttachSupportImage);
-                        if (btnAttach != null) btnAttach.setText("✓รูป");
+                        if (btnAttach != null) btnAttach.setText("✓ รูป");
                         android.widget.EditText edt = panelView.findViewById(R.id.edtSupportQuickReply);
                         if (edt != null) {
                             String hint = edt.getHint() != null ? edt.getHint().toString() : "";
