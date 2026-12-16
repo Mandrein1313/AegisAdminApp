@@ -12,6 +12,10 @@ import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.util.Base64;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -439,15 +443,82 @@ public class SupportChatManager {
             tvRole.setTextColor(Color.parseColor("#E2E8F0"));
             bubble.addView(tvRole);
 
-            TextView tvBody = new TextView(activity);
-            tvBody.setText(body);
-            tvBody.setTextSize(13f);
-            tvBody.setTextColor(Color.WHITE);
-            LinearLayout.LayoutParams lpBody = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lpBody.topMargin = dp(2);
-            tvBody.setLayoutParams(lpBody);
-            bubble.addView(tvBody);
+            String imageUrl = msg.optString("image_url", "");
+            if (imageUrl == null || "null".equalsIgnoreCase(imageUrl)) imageUrl = "";
+            long msgId = msg.optLong("id", 0);
+
+            boolean hasText = body != null && !body.trim().isEmpty()
+                    && !"[รูปภาพ]".equals(body.trim())
+                    && !"[image]".equalsIgnoreCase(body.trim());
+            if (hasText) {
+                TextView tvBody = new TextView(activity);
+                tvBody.setText(body);
+                tvBody.setTextSize(13f);
+                tvBody.setTextColor(Color.WHITE);
+                LinearLayout.LayoutParams lpBody = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                lpBody.topMargin = dp(2);
+                tvBody.setLayoutParams(lpBody);
+                bubble.addView(tvBody);
+            }
+
+            if (!imageUrl.isEmpty()) {
+                ImageView iv = new ImageView(activity);
+                iv.setAdjustViewBounds(true);
+                iv.setMaxHeight(dp(220));
+                iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                LinearLayout.LayoutParams lpImg = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                lpImg.topMargin = dp(6);
+                iv.setLayoutParams(lpImg);
+                iv.setBackgroundColor(Color.parseColor("#0F172A"));
+                bubble.addView(iv);
+                loadChatImage(iv, imageUrl);
+
+                TextView tvOpen = new TextView(activity);
+                tvOpen.setText("แตะรูปเพื่อเปิด");
+                tvOpen.setTextSize(10f);
+                tvOpen.setTextColor(Color.parseColor("#93C5FD"));
+                bubble.addView(tvOpen);
+                final String openUrl = imageUrl;
+                iv.setOnClickListener(v -> openImageFull(openUrl));
+            } else if (!hasText) {
+                TextView tvBody = new TextView(activity);
+                tvBody.setText(body == null || body.isEmpty() ? "(ไม่มีข้อความ)" : body);
+                tvBody.setTextSize(13f);
+                tvBody.setTextColor(Color.parseColor("#94A3B8"));
+                bubble.addView(tvBody);
+            }
+
+            // ปุ่มแก้ไข/ลบ — แอดมินทำได้ทุกข้อความในห้อง
+            if (msgId > 0) {
+                LinearLayout act = new LinearLayout(activity);
+                act.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams lpAct = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                lpAct.topMargin = dp(6);
+                act.setLayoutParams(lpAct);
+
+                TextView btnEdit = new TextView(activity);
+                btnEdit.setText("แก้ไข");
+                btnEdit.setTextSize(11f);
+                btnEdit.setTextColor(Color.parseColor("#FDE68A"));
+                btnEdit.setPadding(0, 0, dp(14), 0);
+                final long editId = msgId;
+                final String editBody = body;
+                btnEdit.setOnClickListener(v -> promptEditMessage(editId, editBody, container));
+                act.addView(btnEdit);
+
+                TextView btnDel = new TextView(activity);
+                btnDel.setText("ลบ");
+                btnDel.setTextSize(11f);
+                btnDel.setTextColor(Color.parseColor("#FCA5A5"));
+                final long delId = msgId;
+                btnDel.setOnClickListener(v -> confirmDeleteMessage(delId, container));
+                act.addView(btnDel);
+
+                bubble.addView(act);
+            }
 
             if (!created.isEmpty()) {
                 TextView tvTime = new TextView(activity);
@@ -600,4 +671,149 @@ public class SupportChatManager {
     private int dp(int value) {
         return Math.max(1, Math.round(value * activity.getResources().getDisplayMetrics().density));
     }
+
+    private void loadChatImage(ImageView iv, String url) {
+        new Thread(() -> {
+            try {
+                Bitmap bmp = null;
+                if (url != null && url.startsWith("data:image")) {
+                    int comma = url.indexOf(',');
+                    if (comma > 0) {
+                        String b64 = url.substring(comma + 1);
+                        byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                        bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                    }
+                } else if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                    java.net.URL u = new java.net.URL(url);
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) u.openConnection();
+                    c.setConnectTimeout(12000);
+                    c.setReadTimeout(15000);
+                    c.connect();
+                    try (java.io.InputStream in = c.getInputStream()) {
+                        bmp = BitmapFactory.decodeStream(in);
+                    } finally {
+                        c.disconnect();
+                    }
+                }
+                final Bitmap out = bmp;
+                activity.runOnUiThread(() -> {
+                    if (out != null) iv.setImageBitmap(out);
+                });
+            } catch (Exception e) {
+                activity.runOnUiThread(() ->
+                        Toast.makeText(activity, "โหลดรูปไม่สำเร็จ", Toast.LENGTH_SHORT).show());
+            }
+        }).start();
+    }
+
+    private void openImageFull(String url) {
+        try {
+            if (url == null || url.startsWith("data:")) {
+                Toast.makeText(activity, "แสดงรูปในแชทแล้ว", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+            i.setData(android.net.Uri.parse(url));
+            activity.startActivity(i);
+        } catch (Exception e) {
+            Toast.makeText(activity, "เปิดรูปไม่ได้", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void promptEditMessage(long messageId, String currentBody, LinearLayout container) {
+        final android.widget.EditText input = new android.widget.EditText(activity);
+        input.setText(currentBody == null ? "" : currentBody);
+        input.setHint("ข้อความใหม่");
+        int pad = dp(16);
+        input.setPadding(pad, pad, pad, pad);
+        new android.app.AlertDialog.Builder(activity)
+                .setTitle("แก้ไขข้อความ")
+                .setView(input)
+                .setPositiveButton("บันทึก", (d, w) -> {
+                    String text = input.getText() != null ? input.getText().toString().trim() : "";
+                    if (text.isEmpty()) {
+                        Toast.makeText(activity, "ข้อความว่างไม่ได้", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    editSupportMessage(messageId, text, container);
+                })
+                .setNegativeButton("ยกเลิก", null)
+                .show();
+    }
+
+    private void editSupportMessage(long messageId, String newBody, LinearLayout container) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("p_message_id", messageId);
+            body.put("p_body", newBody);
+            SupabaseAdminClient.requestAsync(
+                    webView,
+                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/rpc/admin_edit_support_message",
+                    "POST", body, null,
+                    (status, resp, err) -> activity.runOnUiThread(() -> {
+                        if (err != null || status < 200 || status >= 300) {
+                            Toast.makeText(activity, "แก้ไขไม่สำเร็จ: " +
+                                    (err != null ? err.getMessage() : SupabaseAdminClient.shortError(resp)),
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        try {
+                            JSONObject r = new JSONObject(resp);
+                            if (!r.optBoolean("ok", false)) {
+                                Toast.makeText(activity, r.optString("message", "ไม่สำเร็จ"), Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                        } catch (Exception ignored) {}
+                        Toast.makeText(activity, "แก้ไขแล้ว", Toast.LENGTH_SHORT).show();
+                        messagesByThread.remove(selectedThreadId);
+                        loadMessagesThenRender(container);
+                    })
+            );
+        } catch (Exception e) {
+            Toast.makeText(activity, e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void confirmDeleteMessage(long messageId, LinearLayout container) {
+        new android.app.AlertDialog.Builder(activity)
+                .setTitle("ลบข้อความ")
+                .setMessage("ลบข้อความนี้ถาวรหรือไม่?")
+                .setPositiveButton("ลบ", (d, w) -> deleteSupportMessage(messageId, container))
+                .setNegativeButton("ยกเลิก", null)
+                .show();
+    }
+
+    private void deleteSupportMessage(long messageId, LinearLayout container) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("p_message_id", messageId);
+            SupabaseAdminClient.requestAsync(
+                    webView,
+                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/rpc/admin_delete_support_message",
+                    "POST", body, null,
+                    (status, resp, err) -> activity.runOnUiThread(() -> {
+                        if (err != null || status < 200 || status >= 300) {
+                            Toast.makeText(activity, "ลบไม่สำเร็จ: " +
+                                    (err != null ? err.getMessage() : SupabaseAdminClient.shortError(resp)),
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        try {
+                            JSONObject r = new JSONObject(resp);
+                            if (!r.optBoolean("ok", false)) {
+                                Toast.makeText(activity, r.optString("message", "ไม่สำเร็จ"), Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                        } catch (Exception ignored) {}
+                        Toast.makeText(activity, "ลบข้อความแล้ว", Toast.LENGTH_SHORT).show();
+                        messagesByThread.remove(selectedThreadId);
+                        loadMessagesThenRender(container);
+                    })
+            );
+        } catch (Exception e) {
+            Toast.makeText(activity, e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+
 }
