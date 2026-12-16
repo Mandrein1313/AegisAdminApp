@@ -189,7 +189,7 @@ public class TopupsManager {
         String method = firstNonEmpty(row, "method", "payment_method", "channel", "provider", "PromptPay");
         String st = row.optString("status", "pending").toLowerCase();
         String refCode = firstNonEmpty(row, "ref_code", "reference", "ref_no", "slip_ref", "tx_ref", "");
-        String note = firstNonEmpty(row, "admin_note", "note", "remark", "reason", "");
+        String note = firstNonEmpty(row, "note", "remark", "reason", "");
         String createdAt = firstNonEmpty(row, "created_at", "");
 
         LinearLayout card = new LinearLayout(activity);
@@ -304,10 +304,63 @@ public class TopupsManager {
             Button btnReject = createSmallButton("ปฏิเสธ", "#7F1D1D", "#FECACA", 8);
             btnReject.setOnClickListener(v -> promptRejectReason(id, container));
             btnRow.addView(btnReject);
+        } else if ("approved".equalsIgnoreCase(st)) {
+            // ลบได้เฉพาะที่อนุมัติแล้ว
+            Button btnDel = createSmallButton("ลบรายการ", "#7F1D1D", "#FECACA", 8);
+            btnDel.setOnClickListener(v -> confirmDeleteApproved(id, container));
+            btnRow.addView(btnDel);
         }
 
         card.addView(btnRow);
         return card;
+    }
+
+    private void confirmDeleteApproved(String requestId, LinearLayout container) {
+        new AlertDialog.Builder(activity)
+                .setTitle("ลบคำขอที่อนุมัติแล้ว")
+                .setMessage("ลบรายการ #" + requestId + " ออกจากรายการหรือไม่?\n(ไม่กระทบเครดิตที่เติมไปแล้ว)")
+                .setPositiveButton("ลบ", (d, w) -> deleteApprovedTopup(requestId, container))
+                .setNegativeButton("ยกเลิก", null)
+                .show();
+    }
+
+    private void deleteApprovedTopup(String requestId, LinearLayout container) {
+        try {
+            long idLong = Long.parseLong(requestId);
+            JSONObject body = new JSONObject();
+            body.put("p_request_id", idLong);
+            SupabaseAdminClient.requestAsync(
+                    webView,
+                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/rpc/admin_delete_topup_request",
+                    "POST",
+                    body,
+                    null,
+                    (status, resp, err) -> activity.runOnUiThread(() -> {
+                        if (err != null) {
+                            Toast.makeText(activity, "ผิดพลาด: " + err.getMessage(), Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        if (status < 200 || status >= 300) {
+                            Toast.makeText(activity, "HTTP " + status + ": " + SupabaseAdminClient.shortError(resp), Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        try {
+                            JSONObject r = new JSONObject(resp);
+                            if (!r.optBoolean("ok", false)) {
+                                Toast.makeText(activity, r.optString("message", "ลบไม่สำเร็จ"), Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            Toast.makeText(activity, "ลบรายการแล้ว", Toast.LENGTH_SHORT).show();
+                            loadTopups(container);
+                        } catch (Exception e) {
+                            Toast.makeText(activity, "ลบแล้ว", Toast.LENGTH_SHORT).show();
+                            loadTopups(container);
+                        }
+                    })
+            );
+        } catch (Exception e) {
+            Toast.makeText(activity, "ผิดพลาด: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private Button createSmallButton(String text, String bgHex, String textHex, int leftMarginDp) {
@@ -381,7 +434,9 @@ public class TopupsManager {
         }
     }
 
-    /** ปฏิเสธต้องมีเหตุผลตาม RPC */
+    /**
+     * ปฏิเสธต้องมีเหตุผลตาม RPC review_topup_request
+     */
     private void promptRejectReason(String topupId, LinearLayout container) {
         final EditText input = new EditText(activity);
         input.setHint("ระบุเหตุผลที่ปฏิเสธ");
@@ -408,7 +463,8 @@ public class TopupsManager {
 
     /**
      * เรียก RPC review_topup_request (security definer)
-     * ห้าม PATCH ตาราง topup_requests / profiles โดยตรง
+     * — ห้าม PATCH ตาราง topup_requests โดยตรง เพราะ RLS ถอนสิทธิ์ UPDATE แล้ว
+     * — การเติมเครดิตทำภายใน RPC เท่านั้น
      */
     private void reviewTopupRequest(String topupId, boolean approve, String adminNote, LinearLayout container) {
         try {
@@ -436,7 +492,7 @@ public class TopupsManager {
                         if (status == 401 || status == 403) {
                             Toast.makeText(
                                     activity,
-                                    "ไม่มีสิทธิ์ (HTTP " + status + "): ต้องล็อกอินด้วยบัญชี admin (profiles.role = 'admin')",
+                                    "ไม่มีสิทธิ์ (HTTP " + status + "): ต้องล็อกอินด้วยบัญชี admin (profiles.role = 'admin') และให้แน่ใจว่า grant execute บน review_topup_request แล้ว",
                                     Toast.LENGTH_LONG
                             ).show();
                             return;
@@ -480,6 +536,7 @@ public class TopupsManager {
                             }
                             loadTopups(container);
                         } catch (Exception parseEx) {
+                            // RPC บางเวอร์ชันอาจคืนค่าแบบอื่น — ถ้า HTTP 200 ให้ถือว่าสำเร็จแล้วรีเฟรช
                             Toast.makeText(activity, "ดำเนินการแล้ว (รีเฟรชรายการ)", Toast.LENGTH_SHORT).show();
                             loadTopups(container);
                         }
