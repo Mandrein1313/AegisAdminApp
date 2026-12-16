@@ -221,76 +221,178 @@ public class PromoCodesManager {
     }
 
     private void showCreateDialog(LinearLayout targetListContainer) {
+        ScrollView scroll = new ScrollView(activity);
         LinearLayout form = new LinearLayout(activity);
         form.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(16);
+        int pad = dp(18);
         form.setPadding(pad, pad, pad, pad);
-        form.setBackgroundColor(Color.parseColor(BG_SURFACE));
+        form.setBackgroundColor(Color.parseColor("#0B1220"));
+        scroll.addView(form);
 
-        EditText edtCode = createStyledInput("รหัสโค้ด (เว้นว่างเพื่อสุ่ม เช่น SVPN-ABC123)", InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        // Header
+        TextView tvHead = new TextView(activity);
+        tvHead.setText("สร้างโค้ดเครดิต");
+        tvHead.setTextColor(Color.parseColor("#F8FAFC"));
+        tvHead.setTextSize(18f);
+        tvHead.setTypeface(Typeface.DEFAULT_BOLD);
+        form.addView(tvHead);
+
+        TextView tvDesc = new TextView(activity);
+        tvDesc.setText("ค่าเริ่มต้น: ใช้ได้ทุกคน ไม่เจาะจงอีเมล — ลูกค้าที่มีโค้ดจะได้เครดิตทันที");
+        tvDesc.setTextColor(Color.parseColor("#94A3B8"));
+        tvDesc.setTextSize(12f);
+        LinearLayout.LayoutParams lpDesc = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpDesc.topMargin = dp(6);
+        lpDesc.bottomMargin = dp(14);
+        tvDesc.setLayoutParams(lpDesc);
+        form.addView(tvDesc);
+
+        // Badge: public
+        TextView badge = new TextView(activity);
+        badge.setText("  แบบทั่วไป · ไม่เจาะจงลูกค้า  ");
+        badge.setTextColor(Color.parseColor("#A7F3D0"));
+        badge.setTextSize(12f);
+        badge.setTypeface(Typeface.DEFAULT_BOLD);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setColor(Color.parseColor("#064E3B"));
+        badgeBg.setCornerRadius(dp(20));
+        badge.setBackground(badgeBg);
+        badge.setPadding(dp(10), dp(6), dp(10), dp(6));
+        form.addView(badge);
+
+        form.addView(sectionLabel("รหัสโค้ด"));
+        EditText edtCode = createStyledInput("เว้นว่างแล้วกดสุ่ม หรือพิมพ์เอง เช่น SVPN-GIFT01", InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         form.addView(edtCode);
 
-        Button btnRandom = createActionButton("สุ่มรหัสโค้ดอัตโนมัติ", BG_INPUT, TEXT_PRIMARY, 13f);
+        Button btnRandom = createActionButton("สุ่มรหัสโค้ดอัตโนมัติ", "#1E293B", "#E2E8F0", 13f);
         LinearLayout.LayoutParams lpRand = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         lpRand.topMargin = dp(8);
         btnRandom.setLayoutParams(lpRand);
         btnRandom.setOnClickListener(v -> edtCode.setText(generateRandomCode()));
         form.addView(btnRandom);
 
-        EditText edtAmount = createStyledInput("จำนวนเครดิต (บาท)", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        form.addView(sectionLabel("จำนวนเครดิต (บาท)"));
+        EditText edtAmount = createStyledInput("เช่น 50, 100, 200", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         edtAmount.setText("100");
-        addTopMargin(edtAmount, dp(10));
         form.addView(edtAmount);
 
-        EditText edtMaxUses = createStyledInput("จำกัดจำนวนครั้งที่ใช้ได้", InputType.TYPE_CLASS_NUMBER);
-        edtMaxUses.setText("1");
-        addTopMargin(edtMaxUses, dp(8));
+        // Quick amount chips
+        LinearLayout chips = new LinearLayout(activity);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lpChips = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpChips.topMargin = dp(8);
+        chips.setLayoutParams(lpChips);
+        for (final int amt : new int[]{50, 100, 200, 500}) {
+            Button chip = createActionButton("฿" + amt, "#1E293B", "#CBD5E1", 12f);
+            LinearLayout.LayoutParams lpC = new LinearLayout.LayoutParams(0, dp(36), 1f);
+            lpC.rightMargin = dp(6);
+            chip.setLayoutParams(lpC);
+            chip.setOnClickListener(v -> edtAmount.setText(String.valueOf(amt)));
+            chips.addView(chip);
+        }
+        form.addView(chips);
+
+        form.addView(sectionLabel("จำนวนครั้งที่ใช้ได้ (ทั้งระบบ)"));
+        EditText edtMaxUses = createStyledInput("1 = ใช้ได้ครั้งเดียว, 100 = แจกหลายคน", InputType.TYPE_CLASS_NUMBER);
+        edtMaxUses.setText("100");
         form.addView(edtMaxUses);
 
-        EditText edtTargetEmail = createStyledInput("เจาะจงอีเมลลูกค้า (เว้นว่าง = ทั่วไป)", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        addTopMargin(edtTargetEmail, dp(8));
-        form.addView(edtTargetEmail);
+        TextView tvUsesHint = new TextView(activity);
+        tvUsesHint.setText("แนะนำ: แจกทั่วไปใส่ 50–100 ครั้ง · โค้ดส่วนตัวใส่ 1 ครั้ง");
+        tvUsesHint.setTextColor(Color.parseColor("#64748B"));
+        tvUsesHint.setTextSize(11f);
+        LinearLayout.LayoutParams lpUh = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpUh.topMargin = dp(4);
+        tvUsesHint.setLayoutParams(lpUh);
+        form.addView(tvUsesHint);
 
-        EditText edtNote = createStyledInput("หมายเหตุ (เช่น ชดเชยเติมเครดิตไม่เข้า)", InputType.TYPE_CLASS_TEXT);
-        addTopMargin(edtNote, dp(8));
+        form.addView(sectionLabel("หมายเหตุ (ไม่บังคับ)"));
+        EditText edtNote = createStyledInput("เช่น โปรโมเดือนนี้ / ชดเชยระบบ", InputType.TYPE_CLASS_TEXT);
         form.addView(edtNote);
 
-        new AlertDialog.Builder(activity)
-                .setTitle("สร้างโค้ดเครดิตใหม่")
-                .setView(form)
-                .setPositiveButton("สร้างโค้ด", (d, w) -> {
-                    String code = edtCode.getText().toString().trim().toUpperCase().replaceAll("[^A-Z0-9_-]", "");
-                    if (code.isEmpty()) {
-                        code = generateRandomCode();
-                    }
+        // Optional target — collapsed style
+        form.addView(sectionLabel("เจาะจงอีเมล (ไม่บังคับ)"));
+        EditText edtTargetEmail = createStyledInput("เว้นว่าง = ลูกค้าทุกคนใช้ได้", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        form.addView(edtTargetEmail);
+        TextView tvTargetHint = new TextView(activity);
+        tvTargetHint.setText("ใส่เฉพาะเมื่อต้องการให้โค้ดใช้ได้แค่ 1 อีเมล");
+        tvTargetHint.setTextColor(Color.parseColor("#64748B"));
+        tvTargetHint.setTextSize(11f);
+        LinearLayout.LayoutParams lpTh = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpTh.topMargin = dp(4);
+        tvTargetHint.setLayoutParams(lpTh);
+        form.addView(tvTargetHint);
 
-                    double amount = 0;
-                    try {
-                        amount = Double.parseDouble(edtAmount.getText().toString().trim());
-                    } catch (Exception ignored) {
-                    }
-                    if (amount <= 0) {
-                        Toast.makeText(activity, "กรุณาระบุจำนวนเครดิตมากกว่า 0", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-
-                    int maxUses = 1;
-                    try {
-                        maxUses = Math.max(1, Integer.parseInt(edtMaxUses.getText().toString().trim()));
-                    } catch (Exception ignored) {
-                    }
-
-                    String targetEmail = edtTargetEmail.getText().toString().trim().toLowerCase();
-                    String note = edtNote.getText().toString().trim();
-                    if (note.isEmpty()) {
-                        note = targetEmail.isEmpty() ? "โค้ดโปรโมชั่น" : "ชดเชยเติมเครดิตไม่เข้า";
-                    }
-
-                    createPromoCode(code, amount, maxUses, targetEmail.isEmpty() ? null : targetEmail, note, targetListContainer);
-                })
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setView(scroll)
+                .setPositiveButton("สร้างโค้ดทั่วไป", null)
                 .setNegativeButton("ยกเลิก", null)
-                .show();
+                .create();
+
+        dialog.setOnShowListener(d -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String code = edtCode.getText().toString().trim().toUpperCase().replaceAll("[^A-Z0-9_-]", "");
+                if (code.isEmpty()) {
+                    code = generateRandomCode();
+                }
+
+                double amount = 0;
+                try {
+                    amount = Double.parseDouble(edtAmount.getText().toString().trim());
+                } catch (Exception ignored) {
+                }
+                if (amount <= 0) {
+                    Toast.makeText(activity, "กรุณาระบุจำนวนเครดิตมากกว่า 0", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                int maxUses = 1;
+                try {
+                    maxUses = Integer.parseInt(edtMaxUses.getText().toString().trim());
+                } catch (Exception ignored) {
+                }
+                if (maxUses < 1) maxUses = 1;
+
+                // ว่าง = ไม่เจาะจงอีเมล (null)
+                String rawTarget = edtTargetEmail.getText().toString().trim().toLowerCase();
+                String targetEmail = null;
+                if (!rawTarget.isEmpty() && rawTarget.contains("@")) {
+                    targetEmail = rawTarget;
+                }
+
+                String note = edtNote.getText().toString().trim();
+                if (note.isEmpty()) {
+                    note = targetEmail == null ? "โค้ดทั่วไป ใช้ได้ทุกคน" : "โค้ดเฉพาะอีเมล";
+                }
+
+                createPromoCode(code, amount, maxUses, targetEmail, note, targetListContainer);
+                dialog.dismiss();
+            });
+        });
+
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+    }
+
+    private TextView sectionLabel(String text) {
+        TextView tv = new TextView(activity);
+        tv.setText(text);
+        tv.setTextColor(Color.parseColor("#CBD5E1"));
+        tv.setTextSize(12f);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(14);
+        lp.bottomMargin = dp(6);
+        tv.setLayoutParams(lp);
+        return tv;
     }
 
     private String generateRandomCode() {
@@ -395,7 +497,9 @@ public class PromoCodesManager {
                             int maxUses = row.optInt("max_uses", 1);
                             JSONArray usedBy = row.optJSONArray("used_by");
                             int usedCount = usedBy != null ? usedBy.length() : 0;
-                            String targetEmail = row.isNull("target_email") ? "ทั่วไป" : row.optString("target_email", "ทั่วไป");
+                            String targetEmailRaw = row.isNull("target_email") ? "" : row.optString("target_email", "").trim();
+                            String targetEmail = targetEmailRaw.isEmpty() || !targetEmailRaw.contains("@")
+                                    ? "ใช้ได้ทุกคน" : targetEmailRaw;
                             String note = row.optString("note", "");
                             boolean disabled = row.optBoolean("disabled", false);
 
