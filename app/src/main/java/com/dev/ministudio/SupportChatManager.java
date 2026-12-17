@@ -181,7 +181,7 @@ public class SupportChatManager {
             }
 
             String threadsUrl = SupabaseAdminClient.SUPABASE_URL
-                    + "/rest/v1/support_threads?select=*&order=last_message_at.desc&limit=50";
+                    + "/rest/v1/support_threads?select=*,support_messages(sender_role,created_at)&support_messages.order=created_at.desc&support_messages.limit=1&order=last_message_at.desc&limit=50";
             SupabaseAdminClient.requestAsync(webView, threadsUrl, "GET", null, null, (status, resp, err) ->
                     activity.runOnUiThread(() -> {
                         container.removeAllViews();
@@ -326,6 +326,19 @@ public class SupportChatManager {
                 String lastAt = formatTime(thread.optString("last_message_at", ""));
                 String status = thread.optString("status", "open");
                 int adminUnread = thread.optInt("admin_unread", 0);
+                // ถ้า counter เป็น 0 แต่ข้อความล่าสุดมาจากลูกค้า → ถือว่ายังไม่อ่าน
+                if (adminUnread <= 0) {
+                    try {
+                        JSONArray msgs = thread.optJSONArray("support_messages");
+                        if (msgs != null && msgs.length() > 0) {
+                            String lastRole = msgs.getJSONObject(0).optString("sender_role", "");
+                            if ("customer".equalsIgnoreCase(lastRole) || "user".equalsIgnoreCase(lastRole)) {
+                                adminUnread = 1;
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
 
                 LinearLayout card = new LinearLayout(activity);
                 card.setOrientation(LinearLayout.HORIZONTAL);
