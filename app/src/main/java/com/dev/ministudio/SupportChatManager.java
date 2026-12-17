@@ -42,6 +42,7 @@ public class SupportChatManager {
     private View panelView;
 
     private long selectedThreadId = -1;
+    private final java.util.Set<Long> locallyReadThreadIds = new java.util.HashSet<>();
     private String selectedLabel = "";
     private LinearLayout activeListContainer = null;
     private EditText activeReplyInput = null;
@@ -100,6 +101,11 @@ public class SupportChatManager {
         if (btnBack != null) btnBack.setOnClickListener(v -> closePanel());
         if (btnRefresh != null) btnRefresh.setOnClickListener(v -> loadThreads(listContainer));
         if (btnBackList != null) btnBackList.setOnClickListener(v -> {
+            long was = selectedThreadId;
+            if (was > 0) {
+                locallyReadThreadIds.add(was);
+                markAdminRead(was);
+            }
             selectedThreadId = -1;
             selectedLabel = "";
             showListPane();
@@ -241,6 +247,7 @@ public class SupportChatManager {
     private void markAdminRead(long threadId) {
         if (threadId <= 0) return;
         try {
+            locallyReadThreadIds.add(threadId);
             // เคลียร์ unread ในหน่วยความจำทันที เพื่อ UI รายชื่อ
             if (latestThreads != null) {
                 for (int i = 0; i < latestThreads.length(); i++) {
@@ -326,18 +333,25 @@ public class SupportChatManager {
                 String lastAt = formatTime(thread.optString("last_message_at", ""));
                 String status = thread.optString("status", "open");
                 int adminUnread = thread.optInt("admin_unread", 0);
-                // ถ้า counter เป็น 0 แต่ข้อความล่าสุดมาจากลูกค้า → ถือว่ายังไม่อ่าน
-                if (adminUnread <= 0) {
-                    try {
-                        JSONArray msgs = thread.optJSONArray("support_messages");
-                        if (msgs != null && msgs.length() > 0) {
-                            String lastRole = msgs.getJSONObject(0).optString("sender_role", "");
-                            if ("customer".equalsIgnoreCase(lastRole) || "user".equalsIgnoreCase(lastRole)) {
-                                adminUnread = 1;
-                            }
-                        }
-                    } catch (Exception ignored) {
+                String lastRole = "";
+                try {
+                    JSONArray msgs = thread.optJSONArray("support_messages");
+                    if (msgs != null && msgs.length() > 0) {
+                        lastRole = msgs.getJSONObject(0).optString("sender_role", "");
                     }
+                } catch (Exception ignored) {
+                }
+                // ข้อความล่าสุดมาจากลูกค้า → ยังไม่อ่าน (ถ้า counter หาย)
+                if (adminUnread <= 0 && ("customer".equalsIgnoreCase(lastRole) || "user".equalsIgnoreCase(lastRole))) {
+                    adminUnread = 1;
+                }
+                // ข้อความล่าสุดเป็นแอดมินแล้ว → ไม่ถือว่าใหม่
+                if ("admin".equalsIgnoreCase(lastRole) || "system".equalsIgnoreCase(lastRole)) {
+                    adminUnread = 0;
+                }
+                // ห้องที่เปิดอ่านในรอบนี้แล้ว
+                if (locallyReadThreadIds.contains(threadId)) {
+                    adminUnread = 0;
                 }
 
                 LinearLayout card = new LinearLayout(activity);
