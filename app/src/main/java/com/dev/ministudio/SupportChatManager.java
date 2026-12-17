@@ -299,9 +299,22 @@ public class SupportChatManager {
 
         addSectionLabel(container, "รายชื่อลูกค้า (" + latestThreads.length() + ")", 4);
 
+        // เรียงห้องที่มีข้อความยังไม่อ่านขึ้นก่อน
+        java.util.List<JSONObject> ordered = new java.util.ArrayList<>();
         for (int i = 0; i < latestThreads.length(); i++) {
+            try { ordered.add(latestThreads.getJSONObject(i)); } catch (Exception ignored) {}
+        }
+        java.util.Collections.sort(ordered, (a, b) -> {
+            int ua = a.optInt("admin_unread", 0);
+            int ub = b.optInt("admin_unread", 0);
+            if (ua > 0 && ub <= 0) return -1;
+            if (ua <= 0 && ub > 0) return 1;
+            return 0;
+        });
+
+        for (int i = 0; i < ordered.size(); i++) {
             try {
-                JSONObject thread = latestThreads.getJSONObject(i);
+                JSONObject thread = ordered.get(i);
                 long threadId = thread.optLong("id", -1);
                 if (threadId <= 0) continue;
 
@@ -319,7 +332,7 @@ public class SupportChatManager {
                 card.setGravity(Gravity.CENTER_VERTICAL);
                 int pad = dp(12);
                 card.setPadding(pad, pad, pad, pad);
-                card.setBackground(createCardBg("#111827", "#1E293B", 14f));
+                card.setBackground(createCardBg("#111827", adminUnread > 0 ? "#D97706" : "#1E293B", 14f));
                 LinearLayout.LayoutParams lpCard = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 lpCard.bottomMargin = dp(8);
@@ -368,16 +381,38 @@ public class SupportChatManager {
                 mid.setOrientation(LinearLayout.VERTICAL);
                 mid.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
+                LinearLayout titleRow = new LinearLayout(activity);
+                titleRow.setOrientation(LinearLayout.HORIZONTAL);
+                titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
                 TextView tvTitle = new TextView(activity);
                 tvTitle.setText(email);
                 tvTitle.setTextColor(Color.WHITE);
                 tvTitle.setTextSize(14f);
                 tvTitle.setTypeface(tvTitle.getTypeface(), Typeface.BOLD);
-                mid.addView(tvTitle);
+                LinearLayout.LayoutParams lpTitle = new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                tvTitle.setLayoutParams(lpTitle);
+                titleRow.addView(tvTitle);
+
+                if (adminUnread > 0) {
+                    TextView tvNew = new TextView(activity);
+                    tvNew.setText("ใหม่ " + (adminUnread > 99 ? "99+" : String.valueOf(adminUnread)));
+                    tvNew.setTextSize(11f);
+                    tvNew.setTypeface(tvNew.getTypeface(), Typeface.BOLD);
+                    tvNew.setTextColor(Color.parseColor("#FEF3C7"));
+                    tvNew.setPadding(dp(8), dp(3), dp(8), dp(3));
+                    GradientDrawable newBg = new GradientDrawable();
+                    newBg.setCornerRadius(dp(20));
+                    newBg.setColor(Color.parseColor("#D97706"));
+                    tvNew.setBackground(newBg);
+                    titleRow.addView(tvNew);
+                }
+                mid.addView(titleRow);
 
                 TextView tvPrev = new TextView(activity);
-                tvPrev.setText(truncate(preview, 48));
-                tvPrev.setTextColor(adminUnread > 0 ? Color.parseColor("#F8FAFC") : Color.parseColor("#94A3B8"));
+                tvPrev.setText(adminUnread > 0 ? ("• " + truncate(preview, 48)) : truncate(preview, 48));
+                tvPrev.setTextColor(adminUnread > 0 ? Color.parseColor("#FDE68A") : Color.parseColor("#94A3B8"));
                 tvPrev.setTextSize(12f);
                 if (adminUnread > 0) tvPrev.setTypeface(tvPrev.getTypeface(), Typeface.BOLD);
                 mid.addView(tvPrev);
