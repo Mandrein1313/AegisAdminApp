@@ -107,7 +107,7 @@ public class UsersManager {
         addInfoText(container, "กำลังโหลดรายชื่อสมาชิก...", "#94A3B8");
 
         String endpoint = SupabaseAdminClient.SUPABASE_URL
-                + "/rest/v1/profiles?select=*&limit=40";
+                + "/rest/v1/profiles?select=*&order=created_at.desc&limit=80";
 
         if (!query.isEmpty()) {
             try {
@@ -156,12 +156,14 @@ public class UsersManager {
                             double credits = resolvedCreditCol != null ? u.optDouble(resolvedCreditCol, 0.0) : 0.0;
                             String role = u.optString("role", "user");
                             boolean banned = resolvedBanCol != null && u.optBoolean(resolvedBanCol, false);
+                            String createdAt = u.optString("created_at", "");
+                            boolean isNewToday = isCreatedToday(createdAt);
 
                             LinearLayout card = new LinearLayout(activity);
                             card.setOrientation(LinearLayout.VERTICAL);
                             int p = dp(12);
                             card.setPadding(p, p, p, p);
-                            card.setBackground(createCardBg("#0F172A", banned ? "#7F1D1D" : "#1E293B", 10f));
+                            card.setBackground(createCardBg("#0F172A", banned ? "#7F1D1D" : (isNewToday ? "#1D4ED8" : "#1E293B"), 10f));
                             LinearLayout.LayoutParams lpCard = new LinearLayout.LayoutParams(
                                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                             lpCard.bottomMargin = dp(10);
@@ -185,6 +187,24 @@ public class UsersManager {
                             tvTitle.setLayoutParams(lpTitle);
                             topRow.addView(tvTitle);
 
+                            if (isNewToday) {
+                                TextView tvNew = new TextView(activity);
+                                tvNew.setText("ใหม่");
+                                tvNew.setTextSize(11f);
+                                tvNew.setTypeface(tvNew.getTypeface(), Typeface.BOLD);
+                                tvNew.setTextColor(Color.parseColor("#FEF3C7"));
+                                tvNew.setPadding(dp(8), dp(3), dp(8), dp(3));
+                                GradientDrawable newBg = new GradientDrawable();
+                                newBg.setCornerRadius(dp(20));
+                                newBg.setColor(Color.parseColor("#D97706"));
+                                tvNew.setBackground(newBg);
+                                LinearLayout.LayoutParams lpNew = new LinearLayout.LayoutParams(
+                                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                                lpNew.rightMargin = dp(6);
+                                tvNew.setLayoutParams(lpNew);
+                                topRow.addView(tvNew);
+                            }
+
                             TextView tvRoleBadge = new TextView(activity);
                             tvRoleBadge.setText(banned ? "ระงับบัญชี" : role);
                             tvRoleBadge.setTextSize(11f);
@@ -207,6 +227,19 @@ public class UsersManager {
                             lpMeta.topMargin = dp(4);
                             tvMeta.setLayoutParams(lpMeta);
                             card.addView(tvMeta);
+
+                            if (!createdAt.isEmpty()) {
+                                TextView tvJoined = new TextView(activity);
+                                String day = createdAt.length() >= 10 ? createdAt.substring(0, 10) : createdAt;
+                                tvJoined.setText((isNewToday ? "🆕 สมัครวันนี้ · " : "สมัครเมื่อ ") + day);
+                                tvJoined.setTextSize(11f);
+                                tvJoined.setTextColor(isNewToday ? Color.parseColor("#FBBF24") : Color.parseColor("#64748B"));
+                                LinearLayout.LayoutParams lpJ = new LinearLayout.LayoutParams(
+                                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                                lpJ.topMargin = dp(2);
+                                tvJoined.setLayoutParams(lpJ);
+                                card.addView(tvJoined);
+                            }
 
                             // User ID helper line
                             if (!id.isEmpty()) {
@@ -370,55 +403,20 @@ public class UsersManager {
                     try {
                         double delta = Double.parseDouble(edtDelta.getText().toString().trim());
                         double nextCredits = Math.max(0.0, currentCredits + delta);
-                        adjustBalanceViaRpc(userId, nextCredits, currentQuery, listContainer);
+                        updateProfileField(
+                                userId,
+                                resolvedCreditCol,
+                                nextCredits,
+                                "อัปเดตเครดิตเป็น ฿" + String.format(Locale.US, "%.2f", nextCredits) + " แล้ว",
+                                currentQuery,
+                                listContainer
+                        );
                     } catch (Exception e) {
                         Toast.makeText(activity, "กรุณาระบุตัวเลขที่ถูกต้อง", Toast.LENGTH_SHORT).show();
                     }
                 })
                 .setNegativeButton("ยกเลิก", null)
                 .show();
-    }
-
-
-    private void adjustBalanceViaRpc(String userId, double newBalance, String currentQuery, LinearLayout listContainer) {
-        try {
-            JSONObject body = new JSONObject();
-            body.put("p_user_id", userId);
-            body.put("p_new_balance", newBalance);
-            body.put("p_note", "แอดมินปรับยอดจากแอป");
-            SupabaseAdminClient.requestAsync(
-                    webView,
-                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/rpc/admin_adjust_balance",
-                    "POST",
-                    body,
-                    null,
-                    (status, resp, err) -> activity.runOnUiThread(() -> {
-                        if (err != null) {
-                            Toast.makeText(activity, "ผิดพลาด: " + err.getMessage(), Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        if (status < 200 || status >= 300) {
-                            Toast.makeText(activity, "HTTP " + status + ": " + SupabaseAdminClient.shortError(resp), Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        try {
-                            JSONObject r = new JSONObject(resp);
-                            if (!r.optBoolean("ok", false)) {
-                                Toast.makeText(activity, r.optString("message", "ไม่สำเร็จ"), Toast.LENGTH_LONG).show();
-                                return;
-                            }
-                            double nb = r.optDouble("new_balance", newBalance);
-                            Toast.makeText(activity, "อัปเดตเครดิตเป็น ฿" + String.format(java.util.Locale.US, "%.2f", nb) + " แล้ว", Toast.LENGTH_SHORT).show();
-                            loadUsers(currentQuery, listContainer);
-                        } catch (Exception e) {
-                            Toast.makeText(activity, "อัปเดตแล้ว", Toast.LENGTH_SHORT).show();
-                            loadUsers(currentQuery, listContainer);
-                        }
-                    })
-            );
-        } catch (Exception e) {
-            Toast.makeText(activity, "ผิดพลาด: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-        }
     }
 
     private void toggleBan(String userId, String email, boolean nextBanned, String currentQuery, LinearLayout listContainer) {
@@ -480,4 +478,18 @@ public class UsersManager {
     private int dp(int value) {
         return Math.max(1, Math.round(value * activity.getResources().getDisplayMetrics().density));
     }
+
+    private boolean isCreatedToday(String iso) {
+        if (iso == null || iso.isEmpty()) return false;
+        try {
+            String day = iso.length() >= 10 ? iso.substring(0, 10) : iso;
+            java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+            fmt.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            String today = fmt.format(new java.util.Date());
+            return day.equals(today);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
 }

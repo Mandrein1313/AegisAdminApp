@@ -320,16 +320,8 @@ public class MainActivity extends AppCompatActivity {
             if (tvStatPending != null) tvStatPending.setText(n >= 0 ? String.valueOf(n) : "—");
             updateNavBadge(R.id.navTopupsBadge, n);
         });
-        // สมาชิกสมัครใหม่วันนี้ (UTC) — แจ้งเตือนที่แท็บสมาชิก
-        String todayStartUtc = todayUtcStartIso();
-        try {
-            String encoded = java.net.URLEncoder.encode(todayStartUtc, "UTF-8");
-            getCount("/rest/v1/profiles?created_at=gte." + encoded + "&select=id&limit=500", n -> {
-                updateNavBadge(R.id.navUsersBadge, Math.max(0, n));
-            });
-        } catch (Exception e) {
-            updateNavBadge(R.id.navUsersBadge, 0);
-        }
+        // สมาชิกสมัครใหม่วันนี้ — ถ้าเปิดดูรายชื่อวันนี้แล้ว จุดแดงจะไม่โชว์จนกว่าจะมีคนสมัครใหม่หลังเปิดดู
+        refreshMembersNavBadge();
 
         // รายการคำขอเติมเงินล่าสุด (ทุกสถานะ) บนหน้าแรก
         SupabaseAdminClient.requestAsync(webView,
@@ -618,6 +610,8 @@ public class MainActivity extends AppCompatActivity {
     private void openUsers() {
         closeAllFullScreenPanels();
         highlightBottomNav(3);
+        markMembersListSeen();
+        updateNavBadge(R.id.navUsersBadge, 0);
         if (usersManager != null) usersManager.showFullScreenPanel();
     }
 
@@ -797,6 +791,96 @@ public class MainActivity extends AppCompatActivity {
 
 
 
+
+
+    private static final String PREF_MEMBERS_SEEN = "members_list_seen_at_ms";
+
+    private void markMembersListSeen() {
+        getSharedPreferences("aegis_admin_prefs", MODE_PRIVATE)
+                .edit()
+                .putLong(PREF_MEMBERS_SEEN, System.currentTimeMillis())
+                .apply();
+    }
+
+    private long getMembersListSeenAtMs() {
+        return getSharedPreferences("aegis_admin_prefs", MODE_PRIVATE)
+                .getLong(PREF_MEMBERS_SEEN, 0L);
+    }
+
+    private void refreshMembersNavBadge() {
+        String todayStartUtc = todayUtcStartIso();
+        try {
+            String encoded = java.net.URLEncoder.encode(todayStartUtc, "UTF-8");
+            final long seenAt = getMembersListSeenAtMs();
+            SupabaseAdminClient.requestAsync(
+                    webView,
+                    SupabaseAdminClient.SUPABASE_URL
+                            + "/rest/v1/profiles?select=id,created_at&created_at=gte." + encoded
+                            + "&order=created_at.desc&limit=200",
+                    "GET", null, null,
+                    (status, resp, err) -> runOnUiThread(() -> {
+                        int count = 0;
+                        if (err == null && status >= 200 && status < 300 && resp != null) {
+                            try {
+                                JSONArray arr = new JSONArray(resp);
+                                for (int i = 0; i < arr.length(); i++) {
+                                    String ca = arr.getJSONObject(i).optString("created_at", "");
+                                    long ms = parseIsoToMs(ca);
+                                    if (ms > seenAt) count++;
+                                }
+                            } catch (Exception ignored) {
+                            }
+                        }
+                        updateNavBadge(R.id.navUsersBadge, count);
+                    })
+            );
+        } catch (Exception e) {
+            updateNavBadge(R.id.navUsersBadge, 0);
+        }
+    }
+
+    private long parseIsoToMs(String iso) {
+        if (iso == null || iso.isEmpty()) return 0L;
+        try {
+            String s = iso.trim();
+            if (s.endsWith("Z")) {
+                s = s.substring(0, s.length() - 1) + "+0000";
+            } else if (s.length() > 6 && (s.charAt(s.length() - 6) == '+' || s.charAt(s.length() - 6) == '-')) {
+                s = s.substring(0, s.length() - 3) + s.substring(s.length() - 2);
+            }
+            int tPos = s.indexOf('T');
+            if (tPos > 0) {
+                int dot = s.indexOf('.', tPos);
+                if (dot > 0) {
+                    int end = dot + 1;
+                    while (end < s.length() && Character.isDigit(s.charAt(end))) end++;
+                    String frac = s.substring(dot + 1, end);
+                    if (frac.length() > 3) {
+                        s = s.substring(0, dot + 1) + frac.substring(0, 3) + s.substring(end);
+                    } else if (frac.length() < 3) {
+                        StringBuilder fb = new StringBuilder(frac);
+                        while (fb.length() < 3) fb.append('0');
+                        s = s.substring(0, dot + 1) + fb + s.substring(end);
+                    }
+                }
+            }
+            java.text.SimpleDateFormat[] formats = new java.text.SimpleDateFormat[] {
+                    new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", java.util.Locale.US),
+                    new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", java.util.Locale.US),
+                    new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US),
+                    new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            };
+            for (java.text.SimpleDateFormat fmt : formats) {
+                fmt.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                try {
+                    return fmt.parse(s).getTime();
+                } catch (Exception ignored) {
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return 0L;
+    }
 
     /** เริ่มต้นวันปัจจุบันแบบ UTC ในรูป ISO สำหรับ filter created_at */
     private String todayUtcStartIso() {
