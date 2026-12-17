@@ -797,6 +797,19 @@ public class MainActivity extends AppCompatActivity {
 
 
 
+
+    /** เริ่มต้นวันปัจจุบันแบบ UTC ในรูป ISO สำหรับ filter created_at */
+    private String todayUtcStartIso() {
+        java.util.Calendar cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        cal.set(java.util.Calendar.MINUTE, 0);
+        cal.set(java.util.Calendar.SECOND, 0);
+        cal.set(java.util.Calendar.MILLISECOND, 0);
+        java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US);
+        fmt.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return fmt.format(cal.getTime());
+    }
+
     private void updateNavBadge(int badgeId, int count) {
         TextView badge = findViewById(badgeId);
         if (badge == null) return;
