@@ -1180,4 +1180,48 @@ public class SupportChatManager {
         }
     }
 
+
+    private long parseIsoToMs(String iso) {
+        if (iso == null || iso.isEmpty()) return 0L;
+        try {
+            String s = iso.trim();
+            if (s.endsWith("Z")) {
+                s = s.substring(0, s.length() - 1) + "+0000";
+            } else if (s.length() > 6 && (s.charAt(s.length() - 6) == '+' || s.charAt(s.length() - 6) == '-')) {
+                s = s.substring(0, s.length() - 3) + s.substring(s.length() - 2);
+            }
+            int tPos = s.indexOf('T');
+            if (tPos > 0) {
+                int dot = s.indexOf('.', tPos);
+                if (dot > 0) {
+                    int end = dot + 1;
+                    while (end < s.length() && Character.isDigit(s.charAt(end))) end++;
+                    String frac = s.substring(dot + 1, end);
+                    if (frac.length() > 3) {
+                        s = s.substring(0, dot + 1) + frac.substring(0, 3) + s.substring(end);
+                    } else if (frac.length() < 3) {
+                        StringBuilder fb = new StringBuilder(frac);
+                        while (fb.length() < 3) fb.append('0');
+                        s = s.substring(0, dot + 1) + fb + s.substring(end);
+                    }
+                }
+            }
+            java.text.SimpleDateFormat[] formats = new java.text.SimpleDateFormat[] {
+                    new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", java.util.Locale.US),
+                    new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", java.util.Locale.US),
+                    new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US),
+                    new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            };
+            for (java.text.SimpleDateFormat fmt : formats) {
+                fmt.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                try {
+                    return fmt.parse(s).getTime();
+                } catch (Exception ignored) {
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return 0L;
+    }
+
 }
