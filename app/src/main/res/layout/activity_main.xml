@@ -319,7 +319,23 @@
                 android:layout_weight="1"
                 android:gravity="center"
                 android:orientation="vertical">
-                <TextView android:id="@+id/navTopupsIcon" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="฿" android:textColor="#64748B" android:textSize="18sp" />
+                <FrameLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content">
+                    <TextView android:id="@+id/navTopupsIcon" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="฿" android:textColor="#64748B" android:textSize="18sp" />
+                    <TextView
+                        android:id="@+id/navTopupsBadge"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_gravity="top|end"
+                        android:background="@android:color/holo_red_dark"
+                        android:gravity="center"
+                        android:textColor="#FFFFFF"
+                        android:textSize="9sp"
+                        android:textStyle="bold"
+                        android:visibility="gone"
+                        android:text="0" />
+                </FrameLayout>
                 <TextView android:id="@+id/navTopupsLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="เติมเงิน" android:textColor="#64748B" android:textSize="11sp" />
             </LinearLayout>
 
@@ -357,7 +373,23 @@
                 android:layout_weight="1"
                 android:gravity="center"
                 android:orientation="vertical">
-                <TextView android:id="@+id/navUsersIcon" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="👤" android:textColor="#64748B" android:textSize="16sp" />
+                <FrameLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content">
+                    <TextView android:id="@+id/navUsersIcon" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="👤" android:textColor="#64748B" android:textSize="16sp" />
+                    <TextView
+                        android:id="@+id/navUsersBadge"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_gravity="top|end"
+                        android:background="@android:color/holo_red_dark"
+                        android:gravity="center"
+                        android:textColor="#FFFFFF"
+                        android:textSize="9sp"
+                        android:textStyle="bold"
+                        android:visibility="gone"
+                        android:text="0" />
+                </FrameLayout>
                 <TextView android:id="@+id/navUsersLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="สมาชิก" android:textColor="#64748B" android:textSize="11sp" />
             </LinearLayout>
 

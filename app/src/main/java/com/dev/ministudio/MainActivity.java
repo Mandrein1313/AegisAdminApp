@@ -318,7 +318,18 @@ public class MainActivity extends AppCompatActivity {
         // จำนวนรอตรวจ
         getCount("/rest/v1/topup_requests?status=eq.pending&select=id&limit=100", n -> {
             if (tvStatPending != null) tvStatPending.setText(n >= 0 ? String.valueOf(n) : "—");
+            updateNavBadge(R.id.navTopupsBadge, n);
         });
+        // สมาชิกสมัครใหม่วันนี้ (UTC) — แจ้งเตือนที่แท็บสมาชิก
+        String todayStartUtc = todayUtcStartIso();
+        try {
+            String encoded = java.net.URLEncoder.encode(todayStartUtc, "UTF-8");
+            getCount("/rest/v1/profiles?created_at=gte." + encoded + "&select=id&limit=500", n -> {
+                updateNavBadge(R.id.navUsersBadge, Math.max(0, n));
+            });
+        } catch (Exception e) {
+            updateNavBadge(R.id.navUsersBadge, 0);
+        }
 
         // รายการคำขอเติมเงินล่าสุด (ทุกสถานะ) บนหน้าแรก
         SupabaseAdminClient.requestAsync(webView,
@@ -784,6 +795,22 @@ public class MainActivity extends AppCompatActivity {
     }
 
 
+
+
+    private void updateNavBadge(int badgeId, int count) {
+        TextView badge = findViewById(badgeId);
+        if (badge == null) return;
+        if (count <= 0) {
+            badge.setVisibility(View.GONE);
+            return;
+        }
+        badge.setVisibility(View.VISIBLE);
+        badge.setText(count > 99 ? "99+" : String.valueOf(count));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(Color.parseColor("#EF4444"));
+        badge.setBackground(bg);
+    }
 
     private void updateChatNavBadge(int roomCount) {
         TextView badge = findViewById(R.id.navChatBadge);
