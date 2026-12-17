@@ -491,4 +491,95 @@ public class UsersManager {
         }
     }
 
+
+    private void adminAdjustBalance(
+            String userId,
+            double newBalance,
+            String note,
+            String successMsg,
+            String currentQuery,
+            LinearLayout listContainer
+    ) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("p_user_id", userId);
+            body.put("p_new_balance", newBalance);
+            body.put("p_note", note == null ? JSONObject.NULL : note);
+            SupabaseAdminClient.requestAsync(
+                    webView,
+                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/rpc/admin_adjust_balance",
+                    "POST",
+                    body,
+                    null,
+                    (status, resp, err) -> activity.runOnUiThread(() -> {
+                        if (err != null) {
+                            Toast.makeText(activity, "เกิดข้อผิดพลาด: " + err.getMessage(), Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        if (status < 200 || status >= 300) {
+                            Toast.makeText(activity, "ปรับเครดิตไม่สำเร็จ (HTTP " + status + "): "
+                                    + SupabaseAdminClient.shortError(resp), Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        try {
+                            JSONObject r = new JSONObject(resp);
+                            if (!r.optBoolean("ok", false)) {
+                                Toast.makeText(activity, r.optString("message", "ปรับเครดิตไม่สำเร็จ"), Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                        } catch (Exception ignored) {
+                        }
+                        Toast.makeText(activity, successMsg, Toast.LENGTH_SHORT).show();
+                        loadUsers(currentQuery, listContainer);
+                    })
+            );
+        } catch (Exception e) {
+            Toast.makeText(activity, "เกิดข้อผิดพลาด: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void adminSetSuspended(
+            String userId,
+            boolean suspended,
+            String successMsg,
+            String currentQuery,
+            LinearLayout listContainer
+    ) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("p_user_id", userId);
+            body.put("p_suspended", suspended);
+            SupabaseAdminClient.requestAsync(
+                    webView,
+                    SupabaseAdminClient.SUPABASE_URL + "/rest/v1/rpc/admin_set_suspended",
+                    "POST",
+                    body,
+                    null,
+                    (status, resp, err) -> activity.runOnUiThread(() -> {
+                        if (err != null) {
+                            Toast.makeText(activity, "เกิดข้อผิดพลาด: " + err.getMessage(), Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        if (status < 200 || status >= 300) {
+                            Toast.makeText(activity, "อัปเดตไม่สำเร็จ (HTTP " + status + "): "
+                                    + SupabaseAdminClient.shortError(resp), Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        try {
+                            JSONObject r = new JSONObject(resp);
+                            if (!r.optBoolean("ok", true) && r.has("message")) {
+                                Toast.makeText(activity, r.optString("message", "ไม่สำเร็จ"), Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                        } catch (Exception ignored) {
+                        }
+                        Toast.makeText(activity, successMsg, Toast.LENGTH_SHORT).show();
+                        loadUsers(currentQuery, listContainer);
+                    })
+            );
+        } catch (Exception e) {
+            Toast.makeText(activity, "เกิดข้อผิดพลาด: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
 }
