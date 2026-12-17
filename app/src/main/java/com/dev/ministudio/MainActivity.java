@@ -308,12 +308,7 @@ public class MainActivity extends AppCompatActivity {
         getCount("/rest/v1/financial_transactions?select=id&limit=1000", n -> {
             if (tvStatOrders != null) tvStatOrders.setText(n >= 0 ? n + " รายการ" : "—");
         });
-        getCount("/rest/v1/support_threads?admin_unread=gt.0&select=id&limit=100", n -> {
-            if (tvStatChat != null) tvStatChat.setText(n >= 0 ? String.valueOf(n) : "—");
-            updateChatNavBadge(n);
-        });
-        // รวมจำนวนข้อความค้างอ่าน (ไม่ใช่แค่จำนวนห้อง)
-        sumAdminUnread(total -> updateChatNavBadgeCount(total));
+        recountChatUnreadFromMessages();
 
         // จำนวนรอตรวจ
         getCount("/rest/v1/topup_requests?status=eq.pending&select=id&limit=100", n -> {
@@ -914,11 +909,56 @@ public class MainActivity extends AppCompatActivity {
 
     /** เรียกจาก SupportChatManager หลังอ่านข้อความแล้ว */
     public void refreshChatBadgeOnly() {
-        getCount("/rest/v1/support_threads?admin_unread=gt.0&select=id&limit=100", n -> {
-            if (tvStatChat != null) tvStatChat.setText(n >= 0 ? String.valueOf(n) : "—");
-            updateChatNavBadge(Math.max(0, n));
-        });
-        sumAdminUnread(total -> updateChatNavBadgeCount(Math.max(0, total)));
+        // นับจากข้อความล่าสุดของลูกค้า (ไม่พึ่ง admin_unread อย่างเดียว)
+        recountChatUnreadFromMessages();
+    }
+
+    private void recountChatUnreadFromMessages() {
+        if (webView == null) {
+            updateChatNavBadge(0);
+            updateChatNavBadgeCount(0);
+            if (tvStatChat != null) tvStatChat.setText("0");
+            return;
+        }
+        SupabaseAdminClient.requestAsync(
+                webView,
+                SupabaseAdminClient.SUPABASE_URL
+                        + "/rest/v1/support_threads?select=id,admin_unread,support_messages(sender_role,created_at)"
+                        + "&support_messages.order=created_at.desc&support_messages.limit=1"
+                        + "&order=last_message_at.desc&limit=50",
+                "GET", null, null,
+                (status, resp, err) -> runOnUiThread(() -> {
+                    int rooms = 0;
+                    int msgs = 0;
+                    if (err == null && status >= 200 && status < 300 && resp != null) {
+                        try {
+                            JSONArray arr = new JSONArray(resp);
+                            for (int i = 0; i < arr.length(); i++) {
+                                JSONObject th = arr.getJSONObject(i);
+                                int au = th.optInt("admin_unread", 0);
+                                String role = "";
+                                try {
+                                    JSONArray m = th.optJSONArray("support_messages");
+                                    if (m != null && m.length() > 0) {
+                                        role = m.getJSONObject(0).optString("sender_role", "");
+                                    }
+                                } catch (Exception ignored) {}
+                                boolean fromCustomer = "customer".equalsIgnoreCase(role) || "user".equalsIgnoreCase(role);
+                                if (fromCustomer || au > 0) {
+                                    if (!"admin".equalsIgnoreCase(role) && !"system".equalsIgnoreCase(role)) {
+                                        rooms++;
+                                        msgs += Math.max(1, au);
+                                    }
+                                }
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    if (tvStatChat != null) tvStatChat.setText(String.valueOf(rooms));
+                    updateChatNavBadge(rooms);
+                    updateChatNavBadgeCount(msgs);
+                })
+        );
     }
 
     private void updateChatNavBadge(int roomCount) {
