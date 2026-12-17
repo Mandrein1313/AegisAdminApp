@@ -304,10 +304,14 @@ public class TopupsManager {
             Button btnReject = createSmallButton("ปฏิเสธ", "#7F1D1D", "#FECACA", 8);
             btnReject.setOnClickListener(v -> promptRejectReason(id, container));
             btnRow.addView(btnReject);
-        } else if ("approved".equalsIgnoreCase(st)) {
-            // ลบได้เฉพาะที่อนุมัติแล้ว
+
+            Button btnDelPending = createSmallButton("ลบรายการ", "#7F1D1D", "#FECACA", 8);
+            btnDelPending.setOnClickListener(v -> confirmDeleteTopup(id, st, container));
+            btnRow.addView(btnDelPending);
+        } else {
+            // อนุมัติแล้ว / ปฏิเสธ — ลบได้
             Button btnDel = createSmallButton("ลบรายการ", "#7F1D1D", "#FECACA", 8);
-            btnDel.setOnClickListener(v -> confirmDeleteApproved(id, container));
+            btnDel.setOnClickListener(v -> confirmDeleteTopup(id, st, container));
             btnRow.addView(btnDel);
         }
 
@@ -315,16 +319,28 @@ public class TopupsManager {
         return card;
     }
 
-    private void confirmDeleteApproved(String requestId, LinearLayout container) {
+    private void confirmDeleteTopup(String requestId, String status, LinearLayout container) {
+        String statusLabel;
+        String extraNote;
+        if ("approved".equalsIgnoreCase(status)) {
+            statusLabel = "ที่อนุมัติแล้ว";
+            extraNote = "\n(ไม่กระทบเครดิตที่เติมไปแล้ว)";
+        } else if ("rejected".equalsIgnoreCase(status)) {
+            statusLabel = "ที่ปฏิเสธแล้ว";
+            extraNote = "";
+        } else {
+            statusLabel = "ที่รอตรวจสอบ";
+            extraNote = "\n(จะไม่มีการอนุมัติ/ปฏิเสธรายการนี้)";
+        }
         new AlertDialog.Builder(activity)
-                .setTitle("ลบคำขอที่อนุมัติแล้ว")
-                .setMessage("ลบรายการ #" + requestId + " ออกจากรายการหรือไม่?\n(ไม่กระทบเครดิตที่เติมไปแล้ว)")
-                .setPositiveButton("ลบ", (d, w) -> deleteApprovedTopup(requestId, container))
+                .setTitle("ลบคำขอ" + statusLabel)
+                .setMessage("ลบรายการ #" + requestId + " ออกจากรายการหรือไม่?" + extraNote)
+                .setPositiveButton("ลบ", (d, w) -> deleteTopupRequest(requestId, container))
                 .setNegativeButton("ยกเลิก", null)
                 .show();
     }
 
-    private void deleteApprovedTopup(String requestId, LinearLayout container) {
+    private void deleteTopupRequest(String requestId, LinearLayout container) {
         try {
             long idLong = Long.parseLong(requestId);
             JSONObject body = new JSONObject();
