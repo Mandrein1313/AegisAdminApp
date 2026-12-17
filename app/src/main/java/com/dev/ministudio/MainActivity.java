@@ -961,6 +961,9 @@ public class MainActivity extends AppCompatActivity {
         );
     }
 
+    public void updateChatNavBadgePublic(int n) { updateChatNavBadge(n); }
+    public void updateChatNavBadgeCountPublic(int n) { updateChatNavBadgeCount(n); }
+
     private void updateChatNavBadge(int roomCount) {
         TextView badge = findViewById(R.id.navChatBadge);
         if (badge == null) return;

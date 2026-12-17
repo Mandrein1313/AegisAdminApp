@@ -205,12 +205,21 @@ public class SupportChatManager {
                             latestThreads = new JSONArray(resp);
                             if (latestThreads.length() == 0) {
                                 addInfoText(container, "ยังไม่มีห้องแชตจากลูกค้า", "#94A3B8");
+                                // sync badge = 0
+                                if (activity instanceof MainActivity) {
+                                    ((MainActivity) activity).refreshChatBadgeOnly();
+                                }
                                 return;
                             }
-                            if (selectedThreadId <= 0) {
-                                selectedThreadId = latestThreads.getJSONObject(0).optLong("id", -1);
+                            // โหมดรายชื่อ: ไม่เลือกห้องอัตโนมัติ และไม่ mark อ่าน
+                            // เปิดห้องเมื่อผู้ใช้กดการ์ดเท่านั้น
+                            if (selectedThreadId > 0) {
+                                loadMessagesThenRender(container);
+                            } else {
+                                renderAll(container);
+                                // sync จุดแดงกับรายชื่อที่เห็นจริง
+                                syncNavBadgeFromList();
                             }
-                            loadMessagesThenRender(container);
                         } catch (Exception e) {
                             addInfoText(container, "อ่านข้อมูลห้องแชตไม่สำเร็จ: " + e.getMessage(), "#FCA5A5");
                         }
