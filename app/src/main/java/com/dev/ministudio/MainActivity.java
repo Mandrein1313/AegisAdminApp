@@ -621,10 +621,12 @@ public class MainActivity extends AppCompatActivity {
         if (topupsManager != null) topupsManager.showFullScreenPanel();
     }
 
-    private void openChat() {
+        private void openChat() {
         closeAllFullScreenPanels();
         highlightBottomNav(2);
         if (supportChatManager != null) supportChatManager.showFullScreenPanel();
+        // หลังเปิดรายชื่อ ให้รีเช็ค badge (ห้องที่อ่านแล้วจะเคลียร์ตอนเข้าห้อง)
+        autoRefreshHandler.postDelayed(this::refreshChatBadgeOnly, 800);
     }
 
     private void openPromo() {
@@ -907,6 +909,16 @@ public class MainActivity extends AppCompatActivity {
         bg.setShape(GradientDrawable.OVAL);
         bg.setColor(Color.parseColor("#EF4444"));
         badge.setBackground(bg);
+    }
+
+
+    /** เรียกจาก SupportChatManager หลังอ่านข้อความแล้ว */
+    public void refreshChatBadgeOnly() {
+        getCount("/rest/v1/support_threads?admin_unread=gt.0&select=id&limit=100", n -> {
+            if (tvStatChat != null) tvStatChat.setText(n >= 0 ? String.valueOf(n) : "—");
+            updateChatNavBadge(Math.max(0, n));
+        });
+        sumAdminUnread(total -> updateChatNavBadgeCount(Math.max(0, total)));
     }
 
     private void updateChatNavBadge(int roomCount) {

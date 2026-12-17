@@ -241,13 +241,32 @@ public class SupportChatManager {
     private void markAdminRead(long threadId) {
         if (threadId <= 0) return;
         try {
+            // เคลียร์ unread ในหน่วยความจำทันที เพื่อ UI รายชื่อ
+            if (latestThreads != null) {
+                for (int i = 0; i < latestThreads.length(); i++) {
+                    try {
+                        JSONObject th = latestThreads.getJSONObject(i);
+                        if (th.optLong("id", -1) == threadId) {
+                            th.put("admin_unread", 0);
+                            break;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
             JSONObject body = new JSONObject();
             body.put("p_thread_id", threadId);
             body.put("p_as_admin", true);
             SupabaseAdminClient.requestAsync(
                     webView,
                     SupabaseAdminClient.SUPABASE_URL + "/rest/v1/rpc/mark_support_read",
-                    "POST", body, null, (s, r, e) -> { }
+                    "POST", body, null,
+                    (s, r, e) -> activity.runOnUiThread(() -> {
+                        // รีเฟรชจุดแดงแถบเมนู
+                        if (activity instanceof MainActivity) {
+                            ((MainActivity) activity).refreshChatBadgeOnly();
+                        }
+                    })
             );
         } catch (Exception ignored) {
         }
