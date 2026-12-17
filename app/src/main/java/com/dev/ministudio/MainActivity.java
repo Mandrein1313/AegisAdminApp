@@ -600,7 +600,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void closeAllFullScreenPanels() {
-        if (usersManager != null) usersManager.closePanel();
+        if (usersManager != null) { usersManager.markSeenAndClose(); }
         if (topupsManager != null) topupsManager.closePanel();
         if (supportChatManager != null) supportChatManager.closePanel();
         if (connectionLogsManager != null) connectionLogsManager.closePanel();
@@ -610,7 +610,7 @@ public class MainActivity extends AppCompatActivity {
     private void openUsers() {
         closeAllFullScreenPanels();
         highlightBottomNav(3);
-        markMembersListSeen();
+        // ไม่ mark ทันที — ให้เห็นป้าย "ใหม่" รอบนี้ก่อน แล้วค่อย mark ตอนปิดแผง
         updateNavBadge(R.id.navUsersBadge, 0);
         if (usersManager != null) usersManager.showFullScreenPanel();
     }

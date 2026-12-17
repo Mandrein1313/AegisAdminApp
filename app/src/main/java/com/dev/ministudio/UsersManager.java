@@ -59,7 +59,13 @@ public class UsersManager {
         return panelView != null && panelView.getParent() != null && panelView.getVisibility() == View.VISIBLE;
     }
 
+    public void markSeenAndClose() {
+        markMembersSeenNow();
+        closePanel();
+    }
+
     public void closePanel() {
+
         if (panelView != null) {
             ViewGroup parent = (ViewGroup) panelView.getParent();
             if (parent != null) {
@@ -67,6 +73,13 @@ public class UsersManager {
             }
             panelView = null;
         }
+    }
+
+    private void markMembersSeenNow() {
+        activity.getSharedPreferences("aegis_admin_prefs", android.content.Context.MODE_PRIVATE)
+                .edit()
+                .putLong(PREF_MEMBERS_SEEN, System.currentTimeMillis())
+                .apply();
     }
 
     public void showFullScreenPanel() {
@@ -84,7 +97,7 @@ public class UsersManager {
         Button btnReset = view.findViewById(R.id.btnUserReset);
         LinearLayout listContainer = view.findViewById(R.id.usersListContainer);
 
-        if (btnBack != null) btnBack.setOnClickListener(v -> closePanel());
+        if (btnBack != null) btnBack.setOnClickListener(v -> markSeenAndClose());
         if (btnSearch != null) {
             btnSearch.setOnClickListener(v -> loadUsers(
                     edtSearch != null ? edtSearch.getText().toString().trim() : "",
@@ -157,7 +170,7 @@ public class UsersManager {
                             String role = u.optString("role", "user");
                             boolean banned = resolvedBanCol != null && u.optBoolean(resolvedBanCol, false);
                             String createdAt = u.optString("created_at", "");
-                            boolean isNewToday = isCreatedToday(createdAt);
+                            boolean isNewToday = isNewUnseenMember(createdAt);
 
                             LinearLayout card = new LinearLayout(activity);
                             card.setOrientation(LinearLayout.VERTICAL);
@@ -478,17 +491,59 @@ public class UsersManager {
         return Math.max(1, Math.round(value * activity.getResources().getDisplayMetrics().density));
     }
 
-    private boolean isCreatedToday(String iso) {
+    private static final String PREF_MEMBERS_SEEN = "members_list_seen_at_ms";
+
+    /** สมัครวันนี้ และยังไม่เคยเปิดหน้ารายชื่อหลังสมัคร (ตามเวลาที่เปิดดูล่าสุด) */
+    private boolean isNewUnseenMember(String iso) {
         if (iso == null || iso.isEmpty()) return false;
+        long createdMs = parseIsoToMs(iso);
+        if (createdMs <= 0) return false;
+        // ต้องเป็นวันนี้ (UTC)
+        java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+        fmt.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        String today = fmt.format(new java.util.Date());
+        String day = iso.length() >= 10 ? iso.substring(0, 10) : iso;
+        if (!day.equals(today)) return false;
+        long seenAt = activity.getSharedPreferences("aegis_admin_prefs", android.content.Context.MODE_PRIVATE)
+                .getLong(PREF_MEMBERS_SEEN, 0L);
+        return createdMs > seenAt;
+    }
+
+    private long parseIsoToMs(String iso) {
+        if (iso == null || iso.isEmpty()) return 0L;
         try {
-            String day = iso.length() >= 10 ? iso.substring(0, 10) : iso;
-            java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
-            fmt.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
-            String today = fmt.format(new java.util.Date());
-            return day.equals(today);
-        } catch (Exception e) {
-            return false;
-        }
+            String s = iso.trim();
+            if (s.endsWith("Z")) s = s.substring(0, s.length() - 1) + "+0000";
+            else if (s.length() > 6 && (s.charAt(s.length() - 6) == '+' || s.charAt(s.length() - 6) == '-')) {
+                s = s.substring(0, s.length() - 3) + s.substring(s.length() - 2);
+            }
+            int tPos = s.indexOf('T');
+            if (tPos > 0) {
+                int dot = s.indexOf('.', tPos);
+                if (dot > 0) {
+                    int end = dot + 1;
+                    while (end < s.length() && Character.isDigit(s.charAt(end))) end++;
+                    String frac = s.substring(dot + 1, end);
+                    if (frac.length() > 3) s = s.substring(0, dot + 1) + frac.substring(0, 3) + s.substring(end);
+                    else if (frac.length() < 3) {
+                        StringBuilder fb = new StringBuilder(frac);
+                        while (fb.length() < 3) fb.append('0');
+                        s = s.substring(0, dot + 1) + fb + s.substring(end);
+                    }
+                }
+            }
+            java.text.SimpleDateFormat[] formats = new java.text.SimpleDateFormat[] {
+                    new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", java.util.Locale.US),
+                    new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", java.util.Locale.US),
+                    new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US),
+                    new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            };
+            for (java.text.SimpleDateFormat f : formats) {
+                f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                try { return f.parse(s).getTime(); } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+        return 0L;
     }
 
 
