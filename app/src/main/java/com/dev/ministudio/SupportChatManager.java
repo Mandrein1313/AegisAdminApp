@@ -1190,6 +1190,52 @@ public class SupportChatManager {
     }
 
 
+
+    /** นับห้องที่แสดงว่ายังไม่อ่าน แล้วอัปเดตจุดแดงแถบเมนูให้ตรงกับรายชื่อ */
+    private void syncNavBadgeFromList() {
+        if (!(activity instanceof MainActivity) || latestThreads == null) return;
+        int rooms = 0;
+        int msgs = 0;
+        try {
+            for (int i = 0; i < latestThreads.length(); i++) {
+                JSONObject thread = latestThreads.getJSONObject(i);
+                long threadId = thread.optLong("id", -1);
+                int adminUnread = thread.optInt("admin_unread", 0);
+                String lastRole = "";
+                long lastMsgMs = 0L;
+                try {
+                    JSONArray msgsArr = thread.optJSONArray("support_messages");
+                    if (msgsArr != null && msgsArr.length() > 0) {
+                        JSONObject last = msgsArr.getJSONObject(0);
+                        lastRole = last.optString("sender_role", "");
+                        lastMsgMs = parseIsoToMs(last.optString("created_at", ""));
+                    }
+                } catch (Exception ignored) {
+                }
+                boolean lastFromCustomer = "customer".equalsIgnoreCase(lastRole) || "user".equalsIgnoreCase(lastRole);
+                boolean lastFromAdmin = "admin".equalsIgnoreCase(lastRole) || "system".equalsIgnoreCase(lastRole);
+                if (adminUnread <= 0 && lastFromCustomer) adminUnread = 1;
+                if (lastFromAdmin) adminUnread = 0;
+                Long readAt = locallyReadAtMs.get(threadId);
+                if (readAt != null) {
+                    if (lastFromCustomer && lastMsgMs > readAt) {
+                        adminUnread = Math.max(1, adminUnread);
+                    } else {
+                        adminUnread = 0;
+                    }
+                }
+                if (adminUnread > 0) {
+                    rooms++;
+                    msgs += adminUnread;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        MainActivity ma = (MainActivity) activity;
+        ma.updateChatNavBadgePublic(rooms);
+        ma.updateChatNavBadgeCountPublic(msgs);
+    }
+
     private long parseIsoToMs(String iso) {
         if (iso == null || iso.isEmpty()) return 0L;
         try {
