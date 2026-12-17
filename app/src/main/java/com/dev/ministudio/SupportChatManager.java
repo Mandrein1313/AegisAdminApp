@@ -355,25 +355,20 @@ public class SupportChatManager {
                 }
                 boolean lastFromCustomer = "customer".equalsIgnoreCase(lastRole) || "user".equalsIgnoreCase(lastRole);
                 boolean lastFromAdmin = "admin".equalsIgnoreCase(lastRole) || "system".equalsIgnoreCase(lastRole);
-                // ข้อความล่าสุดมาจากลูกค้า → ยังไม่อ่าน
-                if (adminUnread <= 0 && lastFromCustomer) {
-                    adminUnread = Math.max(1, adminUnread);
-                }
-                if (lastFromAdmin) {
-                    adminUnread = 0;
-                }
-                // เคยอ่านแล้ว แต่มีข้อความลูกค้าใหม่หลังเวลาที่อ่าน → แสดงใหม่
+                // เชื่อ admin_unread จาก DB เป็นหลัก
                 Long readAt = locallyReadAtMs.get(threadId);
                 if (readAt != null) {
                     if (lastFromCustomer && lastMsgMs > readAt) {
+                        // มีข้อความลูกค้าใหม่หลังอ่าน → แสดงใหม่
                         locallyReadAtMs.remove(threadId);
                         adminUnread = Math.max(1, adminUnread);
-                    } else if (!lastFromCustomer) {
-                        adminUnread = 0;
-                    } else {
-                        // อ่านแล้ว และยังไม่มีข้อความใหม่
+                    } else if (lastMsgMs > 0 && lastMsgMs <= readAt) {
+                        // อ่านแล้วและยังไม่มีข้อความใหม่
                         adminUnread = 0;
                     }
+                }
+                if (lastFromAdmin) {
+                    adminUnread = 0;
                 }
 
                 LinearLayout card = new LinearLayout(activity);
@@ -1214,16 +1209,18 @@ public class SupportChatManager {
                 }
                 boolean lastFromCustomer = "customer".equalsIgnoreCase(lastRole) || "user".equalsIgnoreCase(lastRole);
                 boolean lastFromAdmin = "admin".equalsIgnoreCase(lastRole) || "system".equalsIgnoreCase(lastRole);
-                if (adminUnread <= 0 && lastFromCustomer) adminUnread = 1;
-                if (lastFromAdmin) adminUnread = 0;
+                // เชื่อ admin_unread จาก DB เป็นหลัก
+                // ถ้าเคยอ่านในเครื่องนี้แล้ว และยังไม่มีข้อความใหม่กว่า → เคลียร์
                 Long readAt = locallyReadAtMs.get(threadId);
                 if (readAt != null) {
                     if (lastFromCustomer && lastMsgMs > readAt) {
                         adminUnread = Math.max(1, adminUnread);
-                    } else {
+                    } else if (lastMsgMs > 0 && lastMsgMs <= readAt) {
                         adminUnread = 0;
                     }
                 }
+                // ข้อความล่าสุดเป็นของแอดมิน → ไม่ถือว่ายังไม่อ่าน
+                if (lastFromAdmin) adminUnread = 0;
                 if (adminUnread > 0) {
                     rooms++;
                     msgs += adminUnread;

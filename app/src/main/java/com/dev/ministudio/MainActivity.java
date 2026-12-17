@@ -920,12 +920,12 @@ public class MainActivity extends AppCompatActivity {
             if (tvStatChat != null) tvStatChat.setText("0");
             return;
         }
+        // ใช้ admin_unread จาก DB เท่านั้น (หลังอ่านแล้ว mark_support_read จะเคลียร์เป็น 0)
         SupabaseAdminClient.requestAsync(
                 webView,
                 SupabaseAdminClient.SUPABASE_URL
-                        + "/rest/v1/support_threads?select=id,admin_unread,support_messages(sender_role,created_at)"
-                        + "&support_messages.order=created_at.desc&support_messages.limit=1"
-                        + "&order=last_message_at.desc&limit=50",
+                        + "/rest/v1/support_threads?select=id,admin_unread"
+                        + "&admin_unread=gt.0&order=last_message_at.desc&limit=50",
                 "GET", null, null,
                 (status, resp, err) -> runOnUiThread(() -> {
                     int rooms = 0;
@@ -936,19 +936,9 @@ public class MainActivity extends AppCompatActivity {
                             for (int i = 0; i < arr.length(); i++) {
                                 JSONObject th = arr.getJSONObject(i);
                                 int au = th.optInt("admin_unread", 0);
-                                String role = "";
-                                try {
-                                    JSONArray m = th.optJSONArray("support_messages");
-                                    if (m != null && m.length() > 0) {
-                                        role = m.getJSONObject(0).optString("sender_role", "");
-                                    }
-                                } catch (Exception ignored) {}
-                                boolean fromCustomer = "customer".equalsIgnoreCase(role) || "user".equalsIgnoreCase(role);
-                                if (fromCustomer || au > 0) {
-                                    if (!"admin".equalsIgnoreCase(role) && !"system".equalsIgnoreCase(role)) {
-                                        rooms++;
-                                        msgs += Math.max(1, au);
-                                    }
+                                if (au > 0) {
+                                    rooms++;
+                                    msgs += au;
                                 }
                             }
                         } catch (Exception ignored) {
