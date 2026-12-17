@@ -403,10 +403,10 @@ public class UsersManager {
                     try {
                         double delta = Double.parseDouble(edtDelta.getText().toString().trim());
                         double nextCredits = Math.max(0.0, currentCredits + delta);
-                        updateProfileField(
+                        adminAdjustBalance(
                                 userId,
-                                resolvedCreditCol,
                                 nextCredits,
+                                "admin adjust via app",
                                 "อัปเดตเครดิตเป็น ฿" + String.format(Locale.US, "%.2f", nextCredits) + " แล้ว",
                                 currentQuery,
                                 listContainer
@@ -421,9 +421,8 @@ public class UsersManager {
 
     private void toggleBan(String userId, String email, boolean nextBanned, String currentQuery, LinearLayout listContainer) {
         if (resolvedBanCol == null) return;
-        updateProfileField(
+        adminSetSuspended(
                 userId,
-                resolvedBanCol,
                 nextBanned,
                 (nextBanned ? "ระงับบัญชี " : "ปลดระงับบัญชี ") + email + " แล้ว",
                 currentQuery,
